@@ -106,7 +106,7 @@ export function validateSchedule(o:Pick<Order,'pickupAt'|'pickupMode'|'arrivalMo
    const last=new Date(friday.getTime()+3*86400000).toISOString().slice(0,10);
    if(friday.getUTCDay()!==5||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date||date<=day||date>last)throw Object.assign(Error('금요일 상차는 토요일부터 월요일까지 하차일을 선택하세요.'),{status:400});
  }
- if(mode==='next'&&time>='09:00')throw Object.assign(Error('내일 하차는 오전 9시 이전만 선택할 수 있습니다.'),{status:400});
+ // 12/18 정환: 내일 하차는 시간 제한 없음(예전엔 오전 9시 전만).
  if(mode==='same'&&time<o.pickupAt.slice(11,16))throw Object.assign(Error('하차시간은 상차시간 이후로 선택하세요.'),{status:400});
 }
 

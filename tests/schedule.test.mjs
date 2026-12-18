@@ -17,7 +17,7 @@ test('customer arrival schedules persist and enforce time boundaries atomically'
  const base={pickupAt:'2026-12-10T18:00',origin:'예외공장',destination:'인천',tonnage:'5톤',cargo:'일정 검증',notes:'',pickupMode:'time',arrivalMode:'next',arrivalTime:'08:59'};
  const id=randomUUID();demoMutate(token,{type:'orders',rows:[{id,version:0,changes:base}]});
  assert.equal(demoRead(token).orders.find(o=>o.id===id).arrivalTime,'08:59');
- for(const changes of [{arrivalTime:'09:00'},{arrivalTime:'25:00'},{arrivalMode:'same',arrivalTime:'17:59'},{arrivalMode:'instant',arrivalTime:'08:00'}])assert.throws(()=>demoMutate(token,{type:'orders',rows:[{id,version:1,changes}]}),e=>e.status===400);
+ for(const changes of [{arrivalTime:'25:00'},{arrivalMode:'same',arrivalTime:'17:59'},{arrivalMode:'instant',arrivalTime:'08:00'}])assert.throws(()=>demoMutate(token,{type:'orders',rows:[{id,version:1,changes}]}),e=>e.status===400);
  assert.equal(demoRead(token).orders.find(o=>o.id===id).version,1);
  demoMutate(token,{type:'orders',rows:[{id,version:1,changes:{arrivalMode:'same',arrivalTime:'18:00'}}]});
  assert.equal(demoRead(token).orders.find(o=>o.id===id).arrivalMode,'same');
