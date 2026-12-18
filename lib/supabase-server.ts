@@ -147,6 +147,7 @@ export async function productionMutate(token: string, command: Command): Promise
   const actor = await productionActor(token);
   if (!command || typeof command !== 'object') fail(400, '올바르지 않은 요청입니다.');
   if (command.type === 'password.change') return changeOwnPassword(actor, command.current, command.password);
+  if (command.type === 'name.change') return changeOwnName(actor, command.name);
   if (command.type === 'contact.create') return createContact(token, actor, command.name, command.password);
   if (command.type === 'orders') return saveOrders(token, actor, command.rows);
   if(command.type==='origins.save'){
@@ -215,16 +216,25 @@ export async function productionMutate(token: string, command: Command): Promise
     return;
   }
   if (command.type !== 'account.update') fail(400, '지원하지 않는 요청입니다.');
-  const { id, password, active } = command;
-  if (!uuidPattern.test(id) || (active === undefined && password === undefined) ||
-      (active !== undefined && typeof active !== 'boolean') ||
+  const { id, password, active, name } = command;
+  if (!uuidPattern.test(id) || (active === undefined && password === undefined && name === undefined) ||
+      (active !== undefined && typeof active !== 'boolean') || (name !== undefined && !contactName(name)) ||
       (password !== undefined && !validPassword(password))) fail(400, '계정 변경 내용을 확인하세요.');
   const target = await rpc<Actor | null>(token, 'dispatch_managed_account', { target_id: id });
   if (!target) fail(404, '관리할 수 있는 계정을 찾을 수 없습니다.');
   const { error } = await manager.updateUserById(id, {
     ...(password !== undefined ? { password } : {}),
     app_metadata: { dispatch_command: { ...stamp, action: 'update', resetPassword: password !== undefined,
-      ...(active !== undefined ? { active } : {}) } },
+      ...(active !== undefined ? { active } : {}), ...(name !== undefined ? { name: name.trim() } : {}) } },
+  });
+  if (error) adminAuthError(error);
+}
+
+// 12/18 정환: 본인 이름(담당자 이름) 변경. 모든 계정. DB 트리거(migration 017)가 이름을 바꾸고 이력을 남긴다.
+async function changeOwnName(actor: Actor, name: unknown) {
+  if (!contactName(name)) fail(400, '이름은 1~100자로 입력하세요.');
+  const { error } = await client(undefined, true).auth.admin.updateUserById(actor.id, {
+    app_metadata: { dispatch_command: { nonce: randomUUID(), by: actor.id, action: 'update', name: (name as string).trim() } },
   });
   if (error) adminAuthError(error);
 }

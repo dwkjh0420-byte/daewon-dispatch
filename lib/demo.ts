@@ -217,7 +217,7 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
       conn.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(company) DO UPDATE SET data=excluded.data').run(saved.companyId,JSON.stringify(saved));
       log(a,'','하차지 목록',saved.companyId+' · '+destinations.length+'개');
     }else{
-      if(!admin&&cmd.type!=='password.change'&&cmd.type!=='contact.create')fail(403,'관리자 권한이 필요합니다.');
+      if(!admin&&cmd.type!=='password.change'&&cmd.type!=='contact.create'&&cmd.type!=='name.change')fail(403,'관리자 권한이 필요합니다.');
       if(cmd.type==='settings.save'){
         validateSettings(cmd.settings);const incoming=cmd.settings,current=settingsFor(incoming.companyId);
         if((current?.version||0)!==incoming.version)fail(409,'업체 설정이 변경됐습니다. 화면을 닫고 다시 확인하세요.');
@@ -283,13 +283,15 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
         else{addAccount(cmd.loginId,cmd.companyId.trim(),cmd.name.trim(),'customer',cmd.password);log(a,'','계정 생성',cmd.loginId+' · '+cmd.companyId);}
       }else if(cmd.type==='account.update'){
         const row=conn.prepare('SELECT profile FROM accounts WHERE id=?').get(cmd.id);
-        if(cmd.active===undefined&&cmd.password===undefined)fail(400,'변경 내용을 입력하세요.');
+        if(cmd.active===undefined&&cmd.password===undefined&&cmd.name===undefined)fail(400,'변경 내용을 입력하세요.');
         if(!row)fail(404,'계정을 찾을 수 없습니다.'); const target:Actor=JSON.parse(String(row.profile));
         if(target.role!=='customer'&&(!a.master||target.id===a.id))fail(403,target.id===a.id?'본인 계정은 여기서 바꿀 수 없습니다.':'배차관리자 계정은 총관리자만 관리할 수 있습니다.');
         if(cmd.active!==undefined){if(typeof cmd.active!=='boolean')fail(400,'활성 상태를 확인하세요.');target.active=cmd.active;conn.prepare('UPDATE accounts SET profile=? WHERE id=?').run(JSON.stringify(target),cmd.id);}
+        let renamed='';if(cmd.name!==undefined){if(!contactName(cmd.name))fail(400,'이름은 1~100자로 입력하세요.');if(cmd.name.trim()!==target.name){renamed=target.name+' → '+cmd.name.trim();target.name=cmd.name.trim();conn.prepare('UPDATE accounts SET profile=? WHERE id=?').run(JSON.stringify(target),cmd.id);}}
         if(cmd.password!==undefined){if(typeof cmd.password!=='string'||cmd.password.length<8||cmd.password.length>128)fail(400,'비밀번호는 8~128자입니다.');conn.prepare('UPDATE accounts SET secret=? WHERE id=?').run(encode(cmd.password),cmd.id);}
         if(!target.active||cmd.password)conn.prepare('DELETE FROM sessions WHERE uid=?').run(cmd.id);
-        log(a,'','계정 변경',target.loginId+' · '+(cmd.password?'비밀번호 재설정':target.active?'이용 재개':'이용 중지'));
+        if(renamed)log(a,'','이름 변경',target.loginId+' · '+renamed);
+        if(cmd.active!==undefined||cmd.password!==undefined)log(a,'','계정 변경',target.loginId+' · '+(cmd.password?'비밀번호 재설정':target.active?'이용 재개':'이용 중지'));
       }else if(cmd.type==='account.delete'){
         // 12/18: 고객사 계정 삭제는 총관리자만. 오더는 업체에 붙어 있어 그대로 남는다.
         if(!a.master)fail(403,'고객사 계정 삭제는 총관리자만 할 수 있습니다.');
@@ -303,6 +305,12 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
         const row=conn.prepare('SELECT secret FROM accounts WHERE id=?').get(a.id);if(!row||typeof cmd.current!=='string'||!matches(cmd.current,String(row.secret)))fail(400,'현재 비밀번호가 맞지 않습니다.');
         conn.prepare('UPDATE accounts SET secret=? WHERE id=?').run(encode(cmd.password),a.id);
         log(a,'','비밀번호 변경',a.loginId+' · 본인');
+      }else if(cmd.type==='name.change'){
+        // 12/18 정환: 모든 계정이 본인 이름(담당자 이름)을 고친다.
+        if(!contactName(cmd.name))fail(400,'이름은 1~100자로 입력하세요.');
+        const row=conn.prepare('SELECT profile FROM accounts WHERE id=?').get(a.id);if(!row)fail(404,'계정을 찾을 수 없습니다.');
+        const me:Actor=JSON.parse(String(row.profile)),before=me.name;me.name=cmd.name.trim();
+        if(me.name!==before){conn.prepare('UPDATE accounts SET profile=? WHERE id=?').run(JSON.stringify(me),a.id);log(a,'','이름 변경',a.loginId+' · '+before+' → '+me.name+' (본인)');}
       }else if(cmd.type==='contact.create'){
         // 12/18: 고객사가 자기 회사 담당자를 추가한다. 아이디는 자동(print01 → print02).
         if(admin)fail(403,'고객사 계정에서 쓰는 기능입니다.');

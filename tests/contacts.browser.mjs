@@ -37,6 +37,30 @@ try{
   if(shots)await p.screenshot({path:shots+'/비밀번호변경-'+width+'.png'});
   await p.locator('dialog button[type=submit]').click();await p.getByText('비밀번호를 바꿨습니다').waitFor();
   assert.ok(demoLogin('print01',next).accessToken);
+  // 12/18 정환: 이름만 바꾸기(비밀번호 칸 비움)
+  const nm=width===1440?'최담당':'정담당';
+  if(width===390)await p.locator('[data-act=menu]').click();
+  await p.locator('[data-act=myPassword]').click();await p.fill('dialog [name=myName]',nm);
+  if(shots)await p.screenshot({path:shots+'/내정보-'+width+'.png'});
+  await p.locator('dialog button[type=submit]').click();await p.getByText('이름을 '+nm).waitFor();
+  assert.equal((await p.locator('.side-foot b').innerText()).trim(),nm);
+  assert.deepEqual(errors,[]);await ctx.close();
+ }
+ { // 총관리자가 고객사 담당자 이름 수정
+  const ctx=await browser.newContext({viewport:{width:1440,height:900},timezoneId:'Asia/Seoul'});
+  await ctx.route('http://localhost:4177/**',async route=>{const req=route.request();const res=await serveDemo(new Request(req.url(),{method:req.method(),headers:await req.allHeaders(),body:req.postDataBuffer()||undefined}));await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())});});
+  const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  await p.goto('http://localhost:4177/');
+  await p.fill('#loginForm [name=loginId]','admin');await p.fill('#loginForm [name=password]','Daewon!2026');await p.locator('#loginForm button.primary').click();
+  await p.locator('button[data-page=accounts]').click();
+  const {demoRead}=await import('../lib/demo.ts');const tok=demoLogin('admin','Daewon!2026').accessToken;
+  const target=demoRead(tok).accounts.find(a=>a.loginId==='print02');
+  if(!await p.locator('[data-manage="'+target.id+'"]').count())await p.locator('[data-folder="프린트박스"]').click();
+  await p.evaluate(id=>{const b=document.querySelector('[data-manage="'+id+'"]');if(!b)throw Error('no manage button');b.click();},target.id);
+  await p.fill('dialog [name=name]','한담당');
+  if(shots)await p.screenshot({path:shots+'/계정관리이름-1440.png'});
+  await p.locator('dialog button[type=submit]').click();await p.getByText('저장했습니다').waitFor();
+  assert.equal(demoRead(tok).accounts.find(a=>a.loginId==='print02').name,'한담당');
   assert.deepEqual(errors,[]);await ctx.close();
  }
  console.log('contacts browser ok');

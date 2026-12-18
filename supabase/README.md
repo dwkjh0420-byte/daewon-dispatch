@@ -76,3 +76,6 @@ migrations/202612010013_chadori_report.sql을 012 다음에 적용합니다(2026
 migrations/202612010015_contacts_password.sql을 014 다음에 적용합니다(2026-12-18). 모든 계정이 본인 비밀번호를 바꿀 수 있고(현재 비밀번호 확인은 서버가 로그인으로 검사), 고객사 계정이 같은 고객사명의 담당자 계정을 추가할 수 있습니다(아이디는 서버가 정함: print01 → print02). 고객사는 dispatch_company_contacts()로 자기 회사 담당자(아이디·이름·상태)만 봅니다. 001~015를 PGlite에 적용하고 [담당자·비밀번호 검증](tests/contacts.sql)을 통과했습니다. 실제 Supabase에서는 다시 확인해야 합니다.
 
 migrations/202612010016_order_lock_editor.sql을 015 다음에 적용합니다(2026-12-18). orders에 "createdRole"·"updatedBy"·"updatedRole"을 더하고 BEFORE INSERT/UPDATE 트리거(dispatch_private.order_editor)가 로그인한 사람으로 채웁니다. 고객사가 접수한 오더의 접수 내용(상·하차·시간·톤수·화물·메모·업체명·특이사항)은 배차관리자가 못 바꾸고(PT403) 총관리자만 바꿉니다. 긴급 표시·기사정보·운임·상태는 배차관리자도 바꿉니다. public.dispatch_account_delete(target_id)는 총관리자만 고객사 계정 프로필을 지우고 이력을 남기며, 서버가 이어서 Auth 사용자를 지웁니다. 001~016을 PGlite에 적용하고 [잠금·수정자·삭제 검증](tests/order_lock.sql)을 통과했습니다. 실제 Supabase에서는 다시 확인해야 합니다.
+
+### 017 담당자 이름 수정 (2026-12-18)
+- `202612010017_account_name.sql`: 계정 명령 트리거에 `name`을 더한다. 모든 계정은 본인 이름을, 관리자는 계정 관리에서 고객사(총관리자는 배차관리자도) 이름을 고친다. 검증: `supabase/tests/account_name.sql`.

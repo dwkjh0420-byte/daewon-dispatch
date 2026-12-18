@@ -31,3 +31,16 @@ test('customer adds a contact and changes own password',()=>{
  demo.demoMutate(admin,{type:'password.change',current:'Daewon!2026',password:'Admin!20261'});
  assert.ok(demo.demoLogin('admin','Admin!20261').accessToken);
 });
+test('names: everyone renames self, admins rename customer contacts',()=>{
+ const admin=demo.demoLogin('admin','Admin!20261').accessToken;
+ const c=demo.demoLogin('print01','Newpass!2026').accessToken;
+ demo.demoMutate(c,{type:'name.change',name:' 김담당 '});
+ assert.equal(demo.demoRead(c).actor.name,'김담당');
+ assert.throws(()=>demo.demoMutate(c,{type:'name.change',name:'  '}),/이름/);
+ const p2=demo.demoRead(admin).accounts.find(a=>a.loginId==='print02');
+ assert.throws(()=>demo.demoMutate(c,{type:'account.update',id:p2.id,name:'x'}),/관리자/);
+ demo.demoMutate(admin,{type:'account.update',id:p2.id,name:'박담당'});
+ assert.equal(demo.demoRead(admin).accounts.find(a=>a.loginId==='print02').name,'박담당');
+ assert.ok(demo.demoRead(admin).audit.some(x=>x.action==='이름 변경'&&x.detail.includes('담당2 → 박담당')));
+ demo.demoMutate(admin,{type:'name.change',name:'대표'});assert.equal(demo.demoRead(admin).actor.name,'대표');
+});
