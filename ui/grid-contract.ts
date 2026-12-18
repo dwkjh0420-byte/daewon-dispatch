@@ -64,10 +64,10 @@ export function gridMarkup(row:Order,key:GridColumn['key'],admin:boolean,owners?
  if(key==='pickupStop'){
   // 12/18 정환: 하차 당착·낼착처럼 상차지 업체명 앞에 '지금'(초록)·시각(진한 청록) 라벨. 날짜(월별)·임박/지남 표시는 다음 줄.
   const now=row.pickupMode==='now',tag='<span class="arr-tag pick-tag '+(now?'pick-now':'pick-time')+'">'+(now?'지금':esc(row.pickupAt.slice(11,16)))+'</span>';
-  const label=(n:string)=>'<span class="arr-head">'+tag+'<span>'+n+'</span></span>';
+  const label=(n:string)=>'<span class="arr-head">'+seenTag(row)+tag+'<span>'+n+'</span></span>';
   const head=row.originName?'<div class="stop-location stop-name">'+label(esc(row.originName))+'</div><div class="stop-address">'+esc(row.origin)+'</div>':'<div class="stop-location">'+label(esc(row.origin))+'</div>';
   const date=showDate?'<span class="stop-date">'+esc(row.pickupAt.slice(5,10).replace('-','/'))+'</span>':'',late=admin?timingTag(row):'';
-  return seenTag(row)+head+(date||late?'<div class="stop-time">'+date+late+'</div>':'');
+  return head+(date||late?'<div class="stop-time">'+date+late+'</div>':'');
  }
  if(key==='arrivalStop'){
   // 12/18 정환 B안: 하차지 이름 앞에 당착(남색)·낼착(보라)·당일/날짜(회색) 라벨. 행 색 규칙(lateLevel)과 별개.
