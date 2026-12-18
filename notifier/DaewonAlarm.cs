@@ -60,7 +60,7 @@ namespace Daewon.Alarm
     // ---------- 설정 ----------
     class Settings
     {
-        public string Url = "http://127.0.0.1:4188";
+        public string Url = "https://daewon-dispatch.vercel.app";
         public bool Sound = true;
         public bool Repeat = true;
         public int RepeatMinutes = 5;
@@ -824,7 +824,7 @@ namespace Daewon.Alarm
             int w = Art.S(420);
             var box = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(Art.S(16)) };
             box.Controls.Add(Line(first ? "배차운영센터 서버 주소를 확인하세요. 로그인은 다음 화면에서 합니다." : "서버 주소를 바꾸면 그 서버로 다시 연결합니다.", w));
-            box.Controls.Add(Line("서버 주소 (데모는 http://127.0.0.1:4188)", w));
+            box.Controls.Add(Line("서버 주소 (운영 https://daewon-dispatch.vercel.app · 데모 http://127.0.0.1:4188)", w));
             url.Width = w; url.Text = s.Url; url.Margin = new Padding(0, Art.S(2), 0, 0);
             box.Controls.Add(url);
             auto.Text = "Windows 시작 시 자동 실행(알림을 놓치지 않게 켜 두기를 권합니다)"; auto.AutoSize = true; auto.Checked = first || Settings.AutoStart;
