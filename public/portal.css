@@ -417,3 +417,7 @@ button.danger[data-armed="1"]{background:#dc2626;color:#fff}
 .delete-btn{color:#94a3b8;border-color:#e2e8f0}.delete-btn[data-armed="1"]{background:#7f1d1d;border-color:#7f1d1d;color:#fff}
 .reorder-btn{color:#1d4ed8;border-color:#bfdbfe;background:#fff}.reorder-btn:hover{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}
 .row-canceled .cancel-btn{text-decoration:none}
+/* 12/18 정환: 목록 높이 줄이기(주소 한 줄) · 고객사 금일 합계 */
+.one-line{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.stop-location[title]{cursor:help}.one-line[title]{cursor:help}
+.day-summary .day-total b{color:#0f172a;font-size:16px}

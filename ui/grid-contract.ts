@@ -49,6 +49,10 @@ function cancelTools(row:Order,admin:boolean){
  if(row.cancelRequested)return '<span class="cancel-tag">취소요청</span>'+(admin?'<span class="cancel-tools">'+btn('confirm','확정',' strong')+btn('reject','반려')+del+'</span>':'<small class="cancel-wait">배차팀 확인 중</small>');
  return admin?(del?'<span class="cancel-tools">'+del+'</span>':''):'<span class="cancel-tools">'+btn('request','취소 요청')+'</span>';
 }
+/** 12/18 정환: 목록 높이를 줄이려고 주소는 첫 줄만 한 줄로(넘치면 …). 둘째 줄부터(연락처 등)는 마우스를 올리면 보인다. 수정 칸·문자에는 그대로. */
+const first=(v:string)=>(v||'').split('\n').map(x=>x.trim()).find(Boolean)||'';
+const more=(v:string)=>(v||'').trim().includes('\n')?' title="'+esc(v.trim())+'"':'';
+const oneLine=(v:string,cls:string)=>'<div class="'+cls+' one-line"'+((v||'').trim().includes('\n')||first(v).length>24?' title="'+esc((v||'').trim())+'"':'')+'>'+esc(first(v))+'</div>';
 export function rowClass(row:Order,admin:boolean){
  const t=admin?timing(row):'',level=admin?lateLevel(row):'';
  if(row.status==='취소')return 'row-canceled';
@@ -75,7 +79,7 @@ export function gridMarkup(row:Order,key:GridColumn['key'],admin:boolean,owners?
   // 12/18 정환: 하차 당착·낼착처럼 상차지 업체명 앞에 '지금'(초록)·시각(진한 청록) 라벨. 날짜(월별)·임박/지남 표시는 다음 줄.
   const now=row.pickupMode==='now',tag='<span class="arr-tag pick-tag '+(now?'pick-now':'pick-time')+'">'+(now?'지금':esc(row.pickupAt.slice(11,16)))+'</span>';
   const label=(n:string)=>'<span class="arr-head">'+seenTag(row)+tag+'<span>'+n+'</span></span>';
-  const head=row.originName?'<div class="stop-location stop-name">'+label(esc(row.originName))+'</div><div class="stop-address">'+esc(row.origin)+'</div>':'<div class="stop-location">'+label(esc(row.origin))+'</div>';
+  const head=row.originName?'<div class="stop-location stop-name">'+label(esc(row.originName))+'</div>'+oneLine(row.origin,'stop-address'):'<div class="stop-location"'+more(row.origin)+'>'+label(esc(first(row.origin)))+'</div>';
   const date=showDate?'<span class="stop-date">'+esc(row.pickupAt.slice(5,10).replace('-','/'))+'</span>':'',late=admin?timingTag(row):'';
   return head+(date||late?'<div class="stop-time">'+date+late+'</div>':'');
  }
@@ -83,7 +87,7 @@ export function gridMarkup(row:Order,key:GridColumn['key'],admin:boolean,owners?
   // 12/18 정환 B안: 하차지 이름 앞에 당착(남색)·낼착(보라)·당일/날짜(회색) 라벨. 행 색 규칙(lateLevel)과 별개.
   const mode=row.arrivalMode||'instant',word=mode==='instant'?'당착':mode==='next'?'낼착':mode==='same'?'당일':esc((row.arrivalDate||'').slice(5).replace('-','/'));
   const label=(n:string)=>'<span class="arr-head"><span class="arr-tag arr-'+mode+'">'+word+'</span><span>'+n+'</span></span>';
-  const head=row.destinationName?'<div class="stop-location stop-name">'+label(esc(row.destinationName))+'</div><div class="stop-address">'+esc(row.destination)+'</div>':'<div class="stop-location">'+label(esc(row.destination))+'</div>';
+  const head=row.destinationName?'<div class="stop-location stop-name">'+label(esc(row.destinationName))+'</div>'+oneLine(row.destination,'stop-address'):'<div class="stop-location"'+more(row.destination)+'>'+label(esc(first(row.destination)))+'</div>';
   const time=mode==='instant'?'':'<span class="arr-time">'+esc(row.arrivalTime||'')+'</span>',dist=row.distanceKm!=null?'<span class="row-distance" title="카카오 자동차 추천경로">'+row.distanceKm.toLocaleString('ko-KR')+'km</span>':'';
   return head+(time||dist?'<div class="stop-time">'+time+dist+'</div>':'')+(row.destinationNote?'<div class="row-note stop-note">'+esc(row.destinationNote)+'</div>':'');
  }
