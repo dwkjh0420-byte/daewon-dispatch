@@ -421,3 +421,4 @@ button.danger[data-armed="1"]{background:#dc2626;color:#fff}
 .one-line{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .stop-location[title]{cursor:help}.one-line[title]{cursor:help}
 .day-summary .day-total b{color:#0f172a;font-size:16px}
+button.seen-badge{border:0;cursor:pointer;font-family:inherit}button.seen-badge:hover{filter:brightness(.9)}

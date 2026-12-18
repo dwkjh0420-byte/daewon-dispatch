@@ -42,7 +42,8 @@ try{
  await p.locator('[data-act=cancelRow]').first().click().catch(()=>{});
  await p.waitForTimeout(300);
  assert.match(await p.locator('.nav-badge').innerText(),/^1$/);
- await p.locator('[data-act=seenAll]').click();await p.waitForTimeout(300);
+ // 12/18 정환: 뱃지를 한 번 누르면 사라진다(수정 칸은 안 열림)
+ await p.locator('button.seen-badge.new').first().click();await p.waitForTimeout(300);assert.equal(await p.locator('#quickOrder').count(),0);
  assert.equal(await p.locator('.seen-badge').count(),0);assert.equal(await p.locator('.nav-badge').count(),0);
  // 최종 수정자
  assert.ok((await p.locator('#grid').innerText()).includes('수정'));

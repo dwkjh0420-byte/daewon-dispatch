@@ -72,7 +72,9 @@ function timingTag(row:Order){
  return '';
 }
 // 12/18: 배차관리자 화면에서 아직 확인 안 한 신규·수정 오더 뱃지(portal.ts가 seenBadge를 붙여 넘긴다).
-function seenTag(row:Order){const b=(row as Order&{seenBadge?:string}).seenBadge;return b==='new'?'<span class="seen-badge new" title="새로 들어온 오더입니다. 행을 열면 사라집니다.">신규</span>':b==='edit'?'<span class="seen-badge edit" title="고객사가 접수 내용을 바꿨습니다. 행을 열면 사라집니다.">수정</span>':'';}
+function seenTag(row:Order){const b=(row as Order&{seenBadge?:string}).seenBadge;if(b!=='new'&&b!=='edit')return '';
+ // 12/18 정환: 뱃지를 한 번 누르면 확인 처리되어 사라진다(행 열기·모두 확인도 그대로).
+ return '<button type="button" class="seen-badge '+b+'" data-act="seenOne" data-id="'+esc(row.id)+'" title="누르면 확인 처리되어 사라집니다.">'+(b==='new'?'신규':'수정')+'</button>';}
 /** showDate: 월별 보기처럼 여러 날짜가 섞일 때 상차 시간 앞에 날짜(MM/DD)를 붙인다. */
 export function gridMarkup(row:Order,key:GridColumn['key'],admin:boolean,owners?:(companyId:string)=>string,showDate=false){
  if(key==='pickupStop'){
