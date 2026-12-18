@@ -194,7 +194,17 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
         if(clientFields.slice(0,6).some(k=>typeof o[k as keyof Order]!=='string'))fail(400,'필수 입력 항목을 확인하세요.');
         if(o.status==='취소')o.cancelRequested=false;
         if(!previous)o.createdRole=a.role;o.updatedBy=a.name;o.updatedRole=a.role;
-        validateOrder(o); saveOrder(o);
+        validateOrder(o);
+        if(!admin&&previous){
+          // 12/19 정환: 고객사 수정은 바로 반영하지 않고 '수정요청'으로 남긴다. 배차관리자가 승인하면 반영(order.change).
+          const same=(k:string,v:unknown)=>{const p=previous[k as keyof Order];return v===p||(p==null&&(v===''||v===false||v===0||v===null));};
+          const diff=Object.fromEntries(Object.entries(r.changes).filter(([k,v])=>!same(k,v)));
+          if(!Object.keys(diff).length)fail(400,'바뀐 내용이 없습니다.');
+          previous.pendingChange={changes:diff as Partial<Order>,by:a.name,at:now()};previous.version++;previous.updatedAt=now();saveOrder(previous);
+          log(a,previous.id,'수정','수정 요청: '+Object.keys(diff).map(k=>fieldNames[k]||k).join(', '),['pendingChange',...Object.keys(diff)]);
+          continue;
+        }
+        saveOrder(o);
         log(a,o.id,previous?'수정':'접수',Object.entries({...r.changes,bill:o.bill,billSource:o.billSource,status:o.status}).filter(([k,v])=>v!==previous?.[k as keyof Order]).map(([k,v])=>fieldNames[k]+' '+(previous?String(previous[k as keyof Order]??'')+' → ':'')+String(v)).join(' · '),Object.keys(r.changes).filter(k=>(r.changes as Record<string,unknown>)[k]!==previous?.[k as keyof Order]));
       }
     }else if(cmd.type==='origins.save'){
@@ -218,7 +228,7 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
       conn.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(company) DO UPDATE SET data=excluded.data').run(saved.companyId,JSON.stringify(saved));
       log(a,'','하차지 목록',saved.companyId+' · '+destinations.length+'개');
     }else{
-      if(!admin&&cmd.type!=='password.change'&&cmd.type!=='contact.create'&&cmd.type!=='name.change'&&cmd.type!=='order.cancel')fail(403,'관리자 권한이 필요합니다.');
+      if(!admin&&cmd.type!=='password.change'&&cmd.type!=='contact.create'&&cmd.type!=='name.change'&&cmd.type!=='order.cancel'&&cmd.type!=='order.change')fail(403,'관리자 권한이 필요합니다.');
       if(cmd.type==='settings.save'){
         validateSettings(cmd.settings);const incoming=cmd.settings,current=settingsFor(incoming.companyId);
         if((current?.version||0)!==incoming.version)fail(409,'업체 설정이 변경됐습니다. 화면을 닫고 다시 확인하세요.');
@@ -306,6 +316,24 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
         const row=conn.prepare('SELECT secret FROM accounts WHERE id=?').get(a.id);if(!row||typeof cmd.current!=='string'||!matches(cmd.current,String(row.secret)))fail(400,'현재 비밀번호가 맞지 않습니다.');
         conn.prepare('UPDATE accounts SET secret=? WHERE id=?').run(encode(cmd.password),a.id);
         log(a,'','비밀번호 변경',a.loginId+' · 본인');
+      }else if(cmd.type==='order.change'){
+        // 12/19 정환: 고객사 수정요청 승인·반려(배차관리자), 철회(고객사).
+        if(!['approve','reject','withdraw'].includes(cmd.act))fail(400,'수정 요청 처리 종류를 확인하세요.');
+        if((cmd.act==='withdraw')===admin)fail(403,cmd.act==='withdraw'?'요청 철회는 고객사 계정에서 합니다.':'승인·반려는 배차관리자가 합니다.');
+        const row=conn.prepare('SELECT data FROM orders WHERE id=?').get(String(cmd.id));const o:Order|undefined=row?JSON.parse(String(row.data)):undefined;
+        if(!o||(!admin&&o.companyId!==a.companyId))fail(404,'접수 내역을 찾을 수 없습니다.');
+        if(o.version!==cmd.version)fail(409,'다른 사용자가 먼저 수정했습니다. 최신 내용을 확인한 뒤 다시 입력하세요.');
+        const pend=o.pendingChange;if(!pend)fail(400,'수정 요청이 없는 오더입니다.');
+        const names=Object.keys(pend.changes).map(k=>fieldNames[k]||k).join(', ');
+        if(cmd.act==='approve'){
+          const n:Order={...o,...pend.changes,version:o.version+1,updatedAt:now(),updatedBy:a.name,updatedRole:a.role};delete n.pendingChange;
+          if(['origin','destination','tonnage'].some(k=>k in pend.changes)){const amount=pricedBill(n,settingsFor(n.companyId))?.bill;n.bill=amount??0;n.billSource=amount===undefined?'unmatched':'quote';}
+          validateOrder(n);saveOrder(n);
+          log(a,n.id,'수정','수정 승인('+pend.by+'): '+Object.entries(pend.changes).map(([k,v])=>(fieldNames[k]||k)+' '+String(o[k as keyof Order]??'')+' → '+String(v)).join(' · '),Object.keys(pend.changes));
+        }else{
+          delete o.pendingChange;o.version++;o.updatedAt=now();saveOrder(o);
+          log(a,o.id,'수정',(cmd.act==='reject'?'수정 요청 반려: ':'수정 요청 철회: ')+names,['pendingChange']);
+        }
       }else if(cmd.type==='order.delete'){
         // 12/18 정환: 총관리자만 오더를 지운다(테스트 오더 정리 등). 되돌릴 수 없다.
         if(!a.master)fail(403,'오더 삭제는 총관리자만 할 수 있습니다.');

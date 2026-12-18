@@ -18,6 +18,8 @@ export interface Order {
   urgent?: boolean;
   /** 12/18: 고객사가 취소를 요청했고 배차관리자가 아직 처리하지 않음. */
   cancelRequested?: boolean;
+  /** 12/19 정환: 고객사 수정 요청(배차관리자가 승인해야 반영). changes는 바꾸려는 항목만. */
+  pendingChange?: { changes: Partial<Order>; by: string; at: string } | null;
   /** 하차 특이사항(선택). 등록 하차지를 고르면 저장해 둔 내용이 채워진다. */
   destinationNote?: string;
   /** 하차 업체명(선택). destination은 주소만 담아 거리 계산·단가에 쓴다. */
@@ -62,6 +64,7 @@ export type Command = { type: 'orders'; rows: RowChange[] }
   | { type: 'account.update'; id: string; active?: boolean; password?: string; name?: string }
   | { type: 'name.change'; name: string }
   | { type: 'order.delete'; id: string }
+  | { type: 'order.change'; id: string; version: number; act: 'approve' | 'reject' | 'withdraw' }
   | { type: 'order.cancel'; id: string; version: number; act: 'request' | 'confirm' | 'reject' }
   // 12/18: 본인 비밀번호 변경(모든 계정), 고객사 담당자 추가(아이디 자동)
   | { type: 'password.change'; current: string; password: string }

@@ -19,6 +19,6 @@ test('customer arrival schedules persist and enforce time boundaries atomically'
  assert.equal(demoRead(token).orders.find(o=>o.id===id).arrivalTime,'08:59');
  for(const changes of [{arrivalTime:'25:00'},{arrivalMode:'same',arrivalTime:'17:59'},{arrivalMode:'instant',arrivalTime:'08:00'}])assert.throws(()=>demoMutate(token,{type:'orders',rows:[{id,version:1,changes}]}),e=>e.status===400);
  assert.equal(demoRead(token).orders.find(o=>o.id===id).version,1);
- demoMutate(token,{type:'orders',rows:[{id,version:1,changes:{arrivalMode:'same',arrivalTime:'18:00'}}]});
+ demoMutate(token,{type:'orders',rows:[{id,version:1,changes:{arrivalMode:'same',arrivalTime:'18:00'}}]});demoMutate(demoLogin('admin','Daewon!2026').accessToken,{type:'order.change',id,version:2,act:'approve'});
  assert.equal(demoRead(token).orders.find(o=>o.id===id).arrivalMode,'same');
 });

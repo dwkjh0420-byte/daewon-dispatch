@@ -41,6 +41,16 @@ export function lateLevel(row:Pick<Order,'pickupAt'|'status'|'arrivalMode'>,now=
  if(row.status!=='배차전'||(row.arrivalMode||'instant')!=='instant')return '';const m=minutesToPickup(row,now);if(!Number.isFinite(m))return '';
  return m<=-180?'red':m<=-60?'orange':'';
 }
+/** 12/19 정환: 고객사 수정요청 — 배차관리자는 바뀐 내용을 보고 '승인'·'반려', 고객사는 '요청 철회'. */
+const changeLabels:Record<string,string>={pickupAt:'상차시간',pickupMode:'상차',origin:'상차지',originName:'상차 업체',destination:'하차지',destinationName:'하차 업체',destinationNote:'하차 특이사항',arrivalMode:'하차',arrivalTime:'하차시간',arrivalDate:'하차일',tonnage:'톤수',palletCount:'파레트',cargo:'화물',notes:'메모',urgent:'긴급',distanceKm:'거리'};
+const modeText:Record<string,string>={now:'지금',time:'시간 지정',instant:'당착',same:'당일 지정',next:'내일',date:'날짜 지정'};
+function changeValue(k:string,v:unknown){if(v===null||v===undefined||v==='')return '(없음)';if(typeof v==='boolean')return v?'예':'아니오';const t=String(v);
+ if(k==='pickupAt')return t.slice(5,10).replace('-','/')+' '+t.slice(11,16);if(k==='pickupMode'||k==='arrivalMode')return modeText[t]||t;return (t.split('\n').find(x=>x.trim())||'').trim();}
+function changeTools(row:Order,admin:boolean){
+ const p=row.pendingChange;if(!p)return '';const id=esc(row.id),btn=(act:string,label:string,cls='')=>'<button type="button" class="cancel-btn'+cls+'" data-act="changeOrder" data-change="'+act+'" data-id="'+id+'">'+label+'</button>';
+ const diff=Object.entries(p.changes||{}).filter(([k])=>k!=='distanceKm').map(([k,v])=>'<li><span>'+esc(changeLabels[k]||k)+'</span> '+esc(changeValue(k,row[k as keyof Order]))+' → <b>'+esc(changeValue(k,v))+'</b></li>').join('');
+ return '<span class="change-tag">수정요청</span>'+(admin?'<span class="cancel-tools">'+btn('approve','승인',' approve')+btn('reject','반려')+'</span>':'<span class="cancel-tools">'+btn('withdraw','요청 철회')+'</span><small class="cancel-wait">배차팀 확인 중</small>')+(diff?'<ul class="change-diff">'+diff+'</ul>':'');
+}
 /** 12/18 정환(B안): 고객사는 '취소 요청'만, 배차관리자가 '취소 확정'·'반려'. 취소 건도 청구·지급은 남는다(회차비). */
 function cancelTools(row:Order,admin:boolean){
  const id=esc(row.id),btn=(act:string,label:string,cls='')=>'<button type="button" class="cancel-btn'+cls+'" data-act="cancelOrder" data-cancel="'+act+'" data-id="'+id+'">'+label+'</button>';
@@ -56,11 +66,11 @@ const oneLine=(v:string,cls:string)=>'<div class="'+cls+' one-line"'+((v||'').tr
 export function rowClass(row:Order,admin:boolean){
  const t=admin?timing(row):'',level=admin?lateLevel(row):'';
  if(row.status==='취소')return 'row-canceled';
- return [row.cancelRequested?'row-cancel-req':'',row.urgent?(row.status==='배차전'?'row-urgent':'row-urgent-done'):'',level==='red'?'row-overdue':level==='orange'?'row-late':'',t==='past'?'row-past':''].filter(Boolean).join(' ');
+ return [row.cancelRequested?'row-cancel-req':row.pendingChange?'row-change-req':'',row.urgent?(row.status==='배차전'?'row-urgent':'row-urgent-done'):'',level==='red'?'row-overdue':level==='orange'?'row-late':'',t==='past'?'row-past':''].filter(Boolean).join(' ');
 }
 /** 배차관리자 화면 정렬: 지난 배차전 → 긴급 배차전 → 2시간 내 배차전 → 나머지 배차전(시간순) → 배차완료(최근순). */
 export function byPriority(a:Order,b:Order){
- const rank=(o:Order)=>{const t=timing(o);return o.status==='취소'?5:o.cancelRequested?-1:o.status!=='배차전'?4:t==='overdue'?0:o.urgent?1:t==='soon'?2:3;};
+ const rank=(o:Order)=>{const t=timing(o);return o.status==='취소'?5:o.cancelRequested||o.pendingChange?-1:o.status!=='배차전'?4:t==='overdue'?0:o.urgent?1:t==='soon'?2:3;};
  const ra=rank(a),rb=rank(b);if(ra!==rb)return ra-rb;
  return ra===4?b.pickupAt.localeCompare(a.pickupAt):a.pickupAt.localeCompare(b.pickupAt);
 }
@@ -94,7 +104,7 @@ export function gridMarkup(row:Order,key:GridColumn['key'],admin:boolean,owners?
   return head+(time||dist?'<div class="stop-time">'+time+dist+'</div>':'')+(row.destinationNote?'<div class="row-note stop-note">'+esc(row.destinationNote)+'</div>':'');
  }
  if(key==='bill'&&!admin)return row.bill?'<b class="bill-amount">'+gridValue(row,'bill')+'<small>원</small></b>':'<span class="muted">금액 확인 중</span>';
- if(key==='status')return badge(row.status)+(row.urgent?'<span class="urgent-tag">긴급</span>':'')+cancelTools(row,admin)+(row.createdAt?'<small class="created-at" title="오더 등록 시각"><span>등록</span> <span>'+esc(createdLabel(row.createdAt))+'</span></small>':'')+(admin&&row.updatedBy?'<small class="updated-by" title="마지막으로 고친 사람·시각"><span>수정</span> <span>'+esc(row.updatedBy)+(row.updatedAt?' '+esc(createdLabel(row.updatedAt)):'')+'</span></small>':'');
+ if(key==='status')return badge(row.status)+(row.urgent?'<span class="urgent-tag">긴급</span>':'')+changeTools(row,admin)+cancelTools(row,admin)+(row.createdAt?'<small class="created-at" title="오더 등록 시각"><span>등록</span> <span>'+esc(createdLabel(row.createdAt))+'</span></small>':'')+(admin&&row.updatedBy?'<small class="updated-by" title="마지막으로 고친 사람·시각"><span>수정</span> <span>'+esc(row.updatedBy)+(row.updatedAt?' '+esc(createdLabel(row.updatedAt)):'')+'</span></small>':'');
  if(key==='companyId'){const who=owners?.(row.companyId);return esc(row.companyId)+(who?'<small class="owner-line">'+esc(who)+'</small>':'');}
  if(key==='load')return '<b>'+esc(row.palletCount?row.tonnage==='차종 확인'?'파레트 '+row.palletCount+'개':row.tonnage+' · '+row.palletCount+'파레트':row.tonnage)+(row.cargo?.trim()?' · '+esc(row.cargo):'')+'</b>'+(row.tonnage==='차종 확인'?'<br><span class="load-pending">차종 확인</span>':'')+(row.notes?'<br><span class="row-note">'+esc(row.notes)+'</span>':'');
  if(key==='driverInfo')return (admin?'<div class="driver-tools"><input class="driver-paste" data-driver-order="'+esc(row.id)+'" aria-label="기사정보 붙여넣기" placeholder="기사정보 붙여넣기" autocomplete="off"><button type="button" class="sms-btn" data-act="sms" data-id="'+esc(row.id)+'" title="기사에게 보낼 문자 만들기">문자</button></div>':'')+(row.vehicle?'<span class="driver-vehicle">'+esc(row.vehicle)+'</span><span class="driver-person">'+esc(row.driver)+' <span>'+esc(row.phone)+'</span></span>':'<span class="muted">기사 배정 대기</span>');

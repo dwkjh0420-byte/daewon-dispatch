@@ -35,7 +35,7 @@ test('orders keep an optional unloading note that customers can edit before disp
  const customer=demoLogin('hanbit',pw).accessToken,id=randomUUID();
  demoMutate(customer,{type:'orders',rows:[{id,version:0,companyId:'한빛산업',changes:{pickupAt:'2026-12-18T09:00',origin:'1공장',destination:'평택 물류센터',tonnage:'5톤',cargo:'',notes:'',destinationNote:'후문 하차',originName:'대원 1공장',destinationName:'대용익산'}}]});
  let o=demoRead(customer).orders.find(x=>x.id===id);assert.equal(o.destinationNote,'후문 하차');assert.equal(o.originName,'대원 1공장');assert.equal(o.destinationName,'대용익산');
- demoMutate(customer,{type:'orders',rows:[{id,version:o.version,changes:{destinationNote:'정문 하차'}}]});
+ demoMutate(customer,{type:'orders',rows:[{id,version:o.version,changes:{destinationNote:'정문 하차'}}]});demoMutate(demoLogin('admin',pw).accessToken,{type:'order.change',id,version:o.version+1,act:'approve'});
  o=demoRead(customer).orders.find(x=>x.id===id);assert.equal(o.destinationNote,'정문 하차');
  assert.throws(()=>demoMutate(customer,{type:'orders',rows:[{id,version:o.version,changes:{destinationNote:'가'.repeat(501)}}]}),e=>e.status===400);
  const plain=randomUUID();

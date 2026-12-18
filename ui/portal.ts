@@ -87,7 +87,7 @@ export function mountPortal(root:HTMLElement,grid:GridMount,watch?:(cb:()=>void)
  const seenFields=['pickupAt','pickupMode','origin','originName','destination','destinationName','destinationNote','arrivalMode','arrivalDate','arrivalTime','tonnage','cargo','palletCount','notes','urgent'] as const;
  let seen:Record<string,string>|null=null,seenOwner='';
  // 12/18: 취소요청·취소는 기존 지문 뒤에 붙여(평소 지문은 그대로) 바뀌면 '수정' 뱃지가 뜬다.
- const fingerprint=(o:Order)=>JSON.stringify([...seenFields.map(k=>o[k as keyof Order]??''),...(o.cancelRequested?['취소요청']:[]),...(o.status==='취소'?['취소']:[])]);
+ const fingerprint=(o:Order)=>JSON.stringify([...seenFields.map(k=>o[k as keyof Order]??''),...(o.cancelRequested?['취소요청']:[]),...(o.status==='취소'?['취소']:[]),...(o.pendingChange?['수정요청',JSON.stringify(o.pendingChange.changes)]:[])]);
  function seenMap(){if(!state||!admin())return null;const key='dw-seen-'+state.actor.id;if(seen&&seenOwner===key)return seen;seenOwner=key;
    try{seen=JSON.parse(localStorage.getItem(key)||'null');}catch{seen=null}
    if(!seen||typeof seen!=='object'){seen=Object.fromEntries(state.orders.map(o=>[o.id,fingerprint(o)]));storeSeen();}
@@ -177,9 +177,11 @@ export function mountPortal(root:HTMLElement,grid:GridMount,watch?:(cb:()=>void)
  const pageTitle=(p:Page)=>p==='accounts'&&!admin()?'담당자 관리':titles[p];
  function nav(p:Page,i:string){const n=p==='orders'?badgeCount():0;return '<button class="navitem '+(page===p?'selected':'')+'" data-page="'+p+'">'+icon(i)+pageTitle(p)+(n?'<span class="nav-badge" title="확인 안 한 신규·수정 오더">'+n+'</span>':'')+'</button>'}
  function render(){
-  if(dead||!state)return;closeGrid();closeGrid=()=>{};const a=state.actor;
+  if(dead||!state)return;closeGrid();closeGrid=()=>{};const a=state.actor,toast=one('#toast');
   const dt=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'short'}).format(new Date());
   root.innerHTML=`<div class="shell"><aside><div class="sidebrand">${brand()}</div><div class="workspace-id">${icon('layers')}<div>${esc(admin()?'대원물류':a.companyId)}<small>${admin()?'배차 운영':'고객사'}</small></div></div><div class="navlabel">운송 관리</div>${nav('orders','truck')}${admin()?nav('stats','stats')+nav('report','dl')+'<div class="navlabel">운영 관리</div>'+nav('accounts','users')+nav('audit','history')+nav('settings','sheet')+nav('codes','grid'):'<div class="navlabel">우리 회사</div>'+nav('accounts','users')}<div class="side-foot"><span class="avatar">${esc(a.name.charAt(0))}</span><div><b>${esc(a.name)}</b><small>${admin()?(master()?'총관리자':'배차관리자'):'고객사 담당자'}</small></div><button class="square" data-act="myPassword" aria-label="내 정보 변경" title="내 정보 변경 (이름·비밀번호)">${icon('lock')}</button><button class="square" data-act="logout" aria-label="로그아웃">${icon('logout')}</button></div></aside><div class="main"><header><button data-act="menu" class="square mobile-menu" aria-label="메뉴 열기">${icon('menu')}</button><div class="crumb">운영 포털 <span>/</span> <b>${pageTitle(page)}</b></div>${inApp?'<button class="app-refresh" data-act="appRefresh" title="최신 내용으로 새로고침 (F5)">'+icon('refresh')+'새로고침</button>':''}<div class="header-date">${icon('calendar')}${esc(dt)}</div>${demo?'<span class="sample">12/17 UI 11</span>':''}</header><section class="content"><div class="page-title"><div><div class="section-code">${({orders:'DISPATCH BOARD',stats:'TRANSPORT ANALYTICS',accounts:'CLIENT ACCOUNTS',audit:'ACTIVITY LOG',settings:'CLIENT SETTINGS',report:'DISPATCH REPORT',codes:'PARTNER CODES'})[page]}</div><h1>${pageTitle(page)}</h1></div>${page==='accounts'&&!admin()?'<button class="primary" data-act="contact">'+icon('plus')+'담당자 추가</button>':page==='accounts'?(master()?'<button data-act="staffAccount">'+icon('plus')+'배차관리자 추가</button> ':'')+'<button class="primary" data-act="account">'+icon('plus')+'고객사 계정 생성</button>':''}</div><section id="body"></section></section></div></div>`;
+  // 12/19: 저장 후 다시 그려도 방금 띄운 안내(토스트)는 남긴다.
+  if(toast)root.append(toast);
   if(page==='orders')orders();else if(page==='report'&&admin())report.reportView(one('#body'));else if(page==='codes'&&admin())report.codesView(one('#body'));else if(page==='stats')stats();else if(page==='accounts')accounts();else if(page==='settings')settingsView();else historyView();
  }
  function metrics(){const all=subset();return '<div class="metrics">'+['전체 요청',...statuses].map((s,i)=>`<button class="metric metric-${i}" data-status="${i?s:'전체'}"><span class="metric-icon">${icon(['layers','clock','truck','done'][i])}</span><span class="metric-label">${s}</span><strong>${money(i?all.filter(o=>o.status===s).length:all.length)}<small>건</small></strong></button>`).join('')+'</div>'}
@@ -206,7 +208,7 @@ export function mountPortal(root:HTMLElement,grid:GridMount,watch?:(cb:()=>void)
  function openInline(row?:Order){
    const cleared=!!row&&!!badgeOf(row);if(cleared)markSeen([row!.id]);
    if(row&&!admin()&&row.status!=='배차전'){message('배차 후 수정은 배차팀에 문의하세요.');return;}
-   draftOpen=true;draftDirty=false;editingRow=row;if(cleared)render();else inlineForm();one<HTMLInputElement>('#quickOrder [name=origin]')?.focus();
+   draftOpen=true;draftDirty=false;editingRow=row&&!admin()&&row.pendingChange?{...row,...row.pendingChange.changes}:row;if(cleared)render();else inlineForm();one<HTMLInputElement>('#quickOrder [name=origin]')?.focus();
  }
  function inlineForm(){
    const friday=new Date(boardDay+'T00:00:00Z').getUTCDay()===5,dayAfter=(n:number)=>new Date(Date.parse(boardDay+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
@@ -320,11 +322,13 @@ export function mountPortal(root:HTMLElement,grid:GridMount,watch?:(cb:()=>void)
    if(o&&admin()){if(val('bill')!==String(o.bill||0))changes.bill=Number(val('bill'));if(val('pay')!==String(o.pay||0))changes.pay=Number(val('pay'));}
    // 12/17: 고친 항목만 보낸다(그대로인 상·하차지·톤수까지 보내면 서버가 청구금액을 견적으로 다시 계산해 버림).
    const dflt:Partial<Record<keyof Order,unknown>>={pickupMode:'time',arrivalMode:'instant',palletCount:0,urgent:false};
-   if(o)for(const k of Object.keys(changes) as (keyof Order)[])if((o[k]??dflt[k]??'')===(changes[k]??''))delete changes[k];
+   // 12/19: 고객사는 수정요청이 걸려 있으면 화면엔 요청 내용을 보여 주지만, 보낼 때는 실제 오더와 비교한 전체 차이를 보낸다(요청을 통째로 바꿈).
+   const base=o&&!admin()?(state?.orders.find(x=>x.id===o.id)||o):o;
+   if(base)for(const k of Object.keys(changes) as (keyof Order)[])if((base[k]??dflt[k]??'')===(changes[k]??''))delete changes[k];
    const buyerChanged=!!o&&admin()&&data.has('buyer')&&val('buyer')!==(o.buyer||'');
    const remarkChanged=!!o&&admin()&&data.has('remark')&&val('remark')!==(o.remark||'');
    const noChanged=!!o&&admin()&&data.has('orderNo')&&val('orderNo')!==(o.orderNo||'');
-   const ok=o&&!Object.keys(changes).length?buyerChanged||remarkChanged||noChanged||(draftOpen=false,editingRow=undefined,render(),false):await save({type:'orders',rows:[{id:o?.id||crypto.randomUUID(),version:o?.version||0,companyId:o?.companyId||val('companyId')||state!.actor.companyId,changes}]},o?'저장했습니다.':'추가했습니다.');
+   const ok=o&&!Object.keys(changes).length?buyerChanged||remarkChanged||noChanged||(draftOpen=false,editingRow=undefined,render(),false):await save({type:'orders',rows:[{id:o?.id||crypto.randomUUID(),version:o?.version||0,companyId:o?.companyId||val('companyId')||state!.actor.companyId,changes}]},o?(admin()?'저장했습니다.':'수정 요청을 보냈습니다. 배차팀이 승인하면 반영됩니다.'):'추가했습니다.');
    // 12/17: 매입처(직접 입력)는 배차일보용이라 따로 저장한다(오더 버전은 그대로).
    if(ok&&(buyerChanged||remarkChanged||noChanged)&&o)await save({type:'buyers.save',rows:[{id:o.id,...(buyerChanged?{buyer:val('buyer')}:{}),...(remarkChanged?{remark:val('remark')}:{}),...(noChanged?{orderNo:val('orderNo')}:{})}]},'저장했습니다.'+(buyerChanged?' 매입처 '+(val('buyer')||'비움'):'')+(remarkChanged?' 비고 '+(val('remark')?'저장':'비움'):'')+(noChanged?' 오더NO '+(val('orderNo')||'비움'):''));
    if(ok){draftOpen=false;editingRow=undefined;render();}
@@ -414,6 +418,8 @@ export function mountPortal(root:HTMLElement,grid:GridMount,watch?:(cb:()=>void)
   if(d.addContact){show({mode:'account',companyId:d.addContact});return}
   if(d.companiesFor){const a=state?.accounts.find(x=>x.id===d.companiesFor);if(a)show({mode:'companies',account:a});return}
   if(d.focus){focus=focus===d.focus?'':d.focus as Focus;tab='전체';draftOpen=false;editingRow=undefined;render();return}
+  if(d.act==='changeOrder'){const row=state?.orders.find(o=>o.id===d.id),act=d.change as 'approve'|'reject'|'withdraw';if(!row)return;
+   await save({type:'order.change',id:row.id,version:row.version,act},act==='approve'?'수정 요청을 승인했습니다. 오더에 반영됐습니다.':act==='reject'?'수정 요청을 반려했습니다. 원래 내용 그대로입니다.':'수정 요청을 철회했습니다.');return;}
   if(d.act==='reorder'){const row=state?.orders.find(o=>o.id===d.id);if(!row)return;
    // 12/18 정환: 취소한 오더를 같은 내용으로 새로 요청한다. 새 오더(배차전)가 생기고 수정 칸이 열려 시간 등을 바로 고친다.
    const changes:Record<string,unknown>={};for(const k of requestFields){const v=row[k as keyof Order];if(v!==undefined&&v!==null)changes[k]=v;}

@@ -422,3 +422,11 @@ button.danger[data-armed="1"]{background:#dc2626;color:#fff}
 .stop-location[title]{cursor:help}.one-line[title]{cursor:help}
 .day-summary .day-total b{color:#0f172a;font-size:16px}
 button.seen-badge{border:0;cursor:pointer;font-family:inherit}button.seen-badge:hover{filter:brightness(.9)}
+/* 12/19 정환: 고객사 수정요청(승인·반려) */
+.change-tag{display:inline-flex;align-items:center;margin-left:4px;padding:1px 6px;border-radius:5px;background:#d97706;color:#fff;font-size:12px;font-weight:700;line-height:1.5}
+.cancel-btn.approve{background:#15803d;border-color:#15803d;color:#fff}.cancel-btn.approve:hover{background:#166534;border-color:#166534;color:#fff}
+.change-diff{list-style:none;margin:4px 0 0;padding:5px 7px;border:1px solid #fcd34d;border-radius:5px;background:#fffbeb;font-size:12px;line-height:1.45;color:#334155}
+.change-diff li{overflow-wrap:anywhere}.change-diff li>span{color:#92400e;font-weight:600;margin-right:2px}.change-diff b{color:#b45309}
+.offline-grid tr.row-change-req td{background:#fffbeb}.offline-grid tr.row-change-req td:first-child{box-shadow:inset 4px 0 0 #d97706}.ag-row.row-change-req{background:#fffbeb;box-shadow:inset 4px 0 0 #d97706}
+/* 12/19: 배차관리자 화면은 배차상태 칸이 좁아 수정요청 내용 상자를 옆(고객사 칸 아래 빈자리)까지 넓힌다. */
+.offline-grid:has(th:nth-child(7)) .change-diff{position:relative;z-index:1;width:200px;max-width:none;box-shadow:0 2px 6px #0f172a14}

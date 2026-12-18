@@ -132,6 +132,13 @@ async function saveOrders(token: string, actor: Actor, rows: RowChange[]) {
       if (existing.some(row => row.status !== '배차전')) fail(403, '배차가 확정된 건은 담당자에게 문의해 주세요.');
     }
   }
+  if (actor.role === 'customer') {
+    // 12/19 정환: 고객사 수정은 '수정요청'으로(배차관리자 승인 후 반영, migration 021). 새 접수는 바로 저장.
+    const fresh = rows.filter(row => row.version === 0), edits = rows.filter(row => row.version > 0);
+    if (fresh.length) await rpc(token, 'dispatch_save_orders', { batch: fresh });
+    for (const row of edits) await rpc(token, 'dispatch_order_change_request', { target: row.id, expected: row.version, patch: row.changes });
+    return;
+  }
   await rpc(token, 'dispatch_save_orders', { batch: rows });
 }
 
@@ -147,6 +154,11 @@ export async function productionMutate(token: string, command: Command): Promise
   const actor = await productionActor(token);
   if (!command || typeof command !== 'object') fail(400, '올바르지 않은 요청입니다.');
   if (command.type === 'password.change') return changeOwnPassword(actor, command.current, command.password);
+  if (command.type === 'order.change') {
+    if (!uuidPattern.test(command.id) || !Number.isSafeInteger(command.version) || !['approve', 'reject', 'withdraw'].includes(command.act)) fail(400, '수정 요청 처리를 확인하세요.');
+    await rpc(token, 'dispatch_order_change_decide', { target: command.id, expected: command.version, act: command.act });
+    return;
+  }
   if (command.type === 'order.cancel') {
     // 12/18 정환(B안): 고객사는 요청만, 배차관리자가 확정·반려(migration 018).
     if (!uuidPattern.test(command.id) || !Number.isSafeInteger(command.version) || !['request', 'confirm', 'reject'].includes(command.act)) fail(400, '취소 요청을 확인하세요.');
@@ -299,7 +311,7 @@ export async function productionAlerts(token: string, after: string | null): Pro
   const data = await rpc<{ cursor: string; more: boolean; events: Row[] }>(token, 'dispatch_alerts', { since, overlap });
   const raw: RawAlert[] = data.events.map(h => {
     let fields: string[] = [];
-    try { const d = JSON.parse(h.detail); if (d && typeof d === 'object' && !Array.isArray(d)) fields = Object.keys(d); } catch { /* 예전 형식 */ }
+    try { const d = JSON.parse(h.detail); if (d && typeof d === 'object' && !Array.isArray(d)) { fields = Object.keys(d); const want = d.pendingChange?.['이후']; if (want && typeof want === 'object') fields.push(...Object.keys(want)); } } catch { /* 예전 형식 */ }
     return { id: h.id, at: h.at, kind: h.action === '배차 접수' ? 'new' : 'edit', orderId: h.orderId, companyId: h.order?.companyId || '', actor: h.actor, actorId: h.actorId, byRole: h.byRole, fields, order: h.order };
   });
   return { cursor: (data.more ? 'x:' : 's:') + new Date(data.cursor).toISOString(), more: data.more, events: shapeAlerts(who, raw) };

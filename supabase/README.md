@@ -85,3 +85,6 @@ migrations/202612010016_order_lock_editor.sql을 015 다음에 적용합니다(2
 
 ### 019 총관리자 오더 삭제 (2026-12-18)
 - `202612010019_order_delete.sql`: `public.dispatch_order_delete(target)` 총관리자만. 청구·지급·매입처까지 지우고 변경이력에 '오더 삭제'. 검증: `supabase/tests/order_delete.sql`. 화면: 총관리자 배차상태 칸 '삭제'(두 번 클릭). 취소 건 '재요청'은 같은 내용으로 새 오더를 만든다(서버 변경 없음).
+
+### 021 고객사 수정요청·승인 (2026-12-19)
+- `202612010021_order_change_request.sql`: `orders."pendingChange"`. 고객사는 기존 오더를 바로 못 고치고 `public.dispatch_order_change_request(target, expected, patch)`로 수정요청만 한다(배차전만, 저장 규칙은 미리 검사). 배차관리자는 `public.dispatch_order_change_decide(target, expected, act)`로 승인(approve, 이때 반영)·반려(reject), 고객사는 철회(withdraw). 새 오더 접수는 그대로. 알림에 '수정요청'. 검증: `supabase/tests/order_change.sql`.

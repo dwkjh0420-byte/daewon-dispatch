@@ -41,11 +41,12 @@ do $$ begin
     raise exception 'Stale write accepted';
   exception when sqlstate 'PT409' then null; end;
   begin
-    perform public.dispatch_save_orders('[{"id":"d1000000-0000-4000-8000-000000000001","version":1,"changes":{"notes":"롤백"}},
+    -- 12/19(021): 고객사의 기존 오더 수정은 수정요청으로만 가능하므로, 정상 새 오더 + 잘못된 새 오더 묶음으로 롤백을 확인한다.
+    perform public.dispatch_save_orders('[{"id":"d1000000-0000-4000-8000-000000000003","version":0,"changes":{"pickupAt":"2026-12-20T08:30","origin":"롤백 상차","destination":"롤백 하차","tonnage":"5톤","cargo":"롤백"}},
       {"id":"d1000000-0000-4000-8000-000000000002","version":0,"changes":{"origin":"필수 누락"}}]');
     raise exception 'Invalid batch accepted';
   exception when sqlstate 'PT400' then null; end;
-  if (public.dispatch_state()#>>'{orders,0,version}')::int <> 1 then raise exception 'Batch partial commit'; end if;
+  if (public.dispatch_state()#>>'{orders,0,version}')::int <> 1 or jsonb_array_length(public.dispatch_state()->'orders')<>1 then raise exception 'Batch partial commit'; end if;
 end $$;
 
 select set_config('request.jwt.claim.sub','d0000000-0000-4000-8000-000000000003',true);

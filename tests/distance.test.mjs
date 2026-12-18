@@ -29,6 +29,6 @@ test('authenticated distance preview and server-enriched order save persist valu
   assert.equal((await req('save',{type:'orders',rows:[{id,version:0,changes}]},cookie)).status,200);
   let state=await (await req('state',undefined,cookie)).json();assert.equal(state.orders.find(o=>o.id===id).distanceKm,10.8);assert.equal(state.orders.find(o=>o.id===id).arrivalDate,'2026-12-07');assert.ok(!JSON.stringify(state).includes('test-key'));
   assert.equal((await req('save',{type:'orders',rows:[{id,version:1,changes:{destination:'오류하차지'}}]},cookie)).status,200);
-  state=await (await req('state',undefined,cookie)).json();assert.equal(state.orders.find(o=>o.id===id).distanceKm,null);
+  state=await (await req('state',undefined,cookie)).json();assert.equal(state.orders.find(o=>o.id===id).pendingChange.changes.distanceKm,null);
  }finally{globalThis.fetch=original;}
 });

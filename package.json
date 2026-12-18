@@ -11,9 +11,9 @@
     "build": "next build",
     "start": "next start",
     "demo": "node scripts/demo.mjs",
-    "test": "node --test tests/portal.test.mjs tests/company.test.mjs tests/launcher.test.mjs tests/schedule.test.mjs tests/customer-controls.test.mjs tests/distance.test.mjs tests/pricing.test.mjs tests/dispatchers.test.mjs tests/billing.test.mjs tests/destinations.test.mjs tests/alerts.test.mjs tests/report.test.mjs tests/contacts.test.mjs tests/lock.test.mjs tests/cancel.test.mjs",
+    "test": "node --test tests/portal.test.mjs tests/company.test.mjs tests/launcher.test.mjs tests/schedule.test.mjs tests/customer-controls.test.mjs tests/distance.test.mjs tests/pricing.test.mjs tests/dispatchers.test.mjs tests/billing.test.mjs tests/destinations.test.mjs tests/alerts.test.mjs tests/report.test.mjs tests/contacts.test.mjs tests/lock.test.mjs tests/cancel.test.mjs tests/change.test.mjs",
     "typecheck": "tsc --noEmit",
-    "test:browser": "node tests/simple.browser.mjs && node tests/alerts.browser.mjs && node tests/report.browser.mjs && node tests/scope.browser.mjs && node tests/contacts.browser.mjs && node tests/badge.browser.mjs && node tests/cancel.browser.mjs"
+    "test:browser": "node tests/simple.browser.mjs && node tests/alerts.browser.mjs && node tests/report.browser.mjs && node tests/scope.browser.mjs && node tests/contacts.browser.mjs && node tests/badge.browser.mjs && node tests/cancel.browser.mjs && node tests/change.browser.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.90.0",

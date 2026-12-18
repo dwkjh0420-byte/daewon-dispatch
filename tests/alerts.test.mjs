@@ -24,7 +24,7 @@ test('dispatchers get new and edited orders after their cursor, nothing before i
  assert.equal(demoAlerts(admin,first.cursor).events.length,1);assert.equal(demoAlerts(admin,a.cursor).events.length,0);
  demoMutate(hanbit,{type:'orders',rows:[{id,version:1,changes:{...base,urgent:true,pickupAt:'2026-12-18T10:30',destination:'인천 서구 3'}}]});
  const b=demoAlerts(admin,a.cursor);assert.equal(b.events.length,1);
- assert.equal(b.events[0].title,'[긴급] 한빛산업 오더수정');assert.match(b.events[0].body,/변경: 상차시간, 하차지/);assert.doesNotMatch(b.events[0].body,/상차 업체명|긴급/);
+ assert.equal(b.events[0].title,'[긴급] 한빛산업 수정요청');assert.match(b.events[0].body,/변경: 상차시간, 하차지/);assert.doesNotMatch(b.events[0].body,/상차 업체명|긴급/);
  // 관리자가 직접 바꾼 건은 byMe로 표시(프로그램이 거른다), 설정 변경 같은 다른 이력은 오지 않는다
  demoMutate(admin,{type:'orders',rows:[{id,version:2,changes:{vehicle:'경기00아0000',driver:'가상기사',phone:'010-0000-0000'}}]});
  demoMutate(admin,{type:'billing.save',companyId:'한빛산업',showBill:true});
