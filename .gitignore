@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.data/
+next-env.d.ts
+*.bak
+_backup*/
+*.tsbuildinfo
+.env*
+.vercel
+notifier/*.exe
+notifier/*.dll

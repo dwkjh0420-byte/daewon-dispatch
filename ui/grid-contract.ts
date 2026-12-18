@@ -1,0 +1,80 @@
+import type {Order} from '../lib/types.ts';
+import {cols,deskCols,esc,badge} from './view.ts';
+export type GridColumn={key:keyof Order|'detail'|'profit'|'margin'|'route'|'load'|'driverInfo'|'finance'|'pickupStop'|'arrivalStop';label:string;width:number};
+/** showBill: 고객사 화면에서 청구금액 공개 업체일 때만 청구금액 열을 둔다. */
+export function columns(admin:boolean,showBill=false):GridColumn[]{
+ const fields:GridColumn[]=[{key:'status',label:'배차상태',width:90}];
+ if(admin)fields.push({key:'companyId',label:'고객사',width:100});
+ fields.push({key:'pickupStop',label:'상차지 / 시간',width:210},{key:'arrivalStop',label:'하차지 / 시간',width:210},{key:'load',label:'톤수 · 화물 / 특이사항',width:175},{key:'driverInfo',label:'차량 · 기사 · 연락처',width:170});
+ if(admin)fields.push({key:'finance',label:'청구 / 지급 · 수익률',width:160});
+ else if(showBill)fields.push({key:'bill',label:'청구금액',width:110});
+ return fields;
+}
+export type GridOptions={rows:Order[];admin:boolean;showBill?:boolean;showDate?:boolean;owners?:(companyId:string)=>string;open:(row:Order)=>void;save:(row:Order,key:keyof Order,value:string)=>void;paste:(row:Order,key:string,text:string)=>void;origins:(row:Order)=>string[];locked:(row:Order)=>boolean;error:(message:string)=>void};
+export type GridMount=(el:HTMLElement,options:GridOptions)=>()=>void;
+export function editable(row:Order,key:string,admin:boolean){return (admin||row.status==='배차전')&&((cols as ReadonlyArray<readonly string[]>).some(([k])=>k===key)||(admin&&(deskCols as ReadonlyArray<readonly string[]>).some(([k])=>k===key)));}
+export function gridValue(row:Order,key:GridColumn['key']){
+ if(key==='billSource')return row.billSource==='quote'?'견적 자동':row.billSource==='manual'?'수동 입력':'견적 확인';
+ if(key==='detail')return '열기';if(key==='profit')return ((row.bill||0)-(row.pay||0)).toLocaleString('ko-KR');
+ if(key==='margin')return row.bill?(((row.bill-(row.pay||0))/row.bill)*100).toFixed(1)+'%':'—';
+ const v=row[key as keyof Order];if(key==='bill'||key==='pay')return Number(v||0).toLocaleString('ko-KR');
+ return key==='pickupAt'?String(v).replace('T',' '):String(v??'');
+}
+
+/** 12/17: 오더 등록 시각을 한국시간 MM/DD HH:mm 으로. */
+export function createdLabel(iso:string){const t=Date.parse(iso);if(!Number.isFinite(t))return '';const d=new Date(t+9*3600000).toISOString();return d.slice(5,7)+'/'+d.slice(8,10)+' '+d.slice(11,16);}
+/** 한국시간 기준 지금부터 상차까지 남은 분(지났으면 음수). */
+export function minutesToPickup(row:Pick<Order,'pickupAt'>,now=Date.now()){return Math.round((Date.parse(row.pickupAt+'Z')-(now+9*3600000))/60000);}
+export const SOON_MINUTES=120;
+/** 배차전: 상차시간 지남(overdue) / 2시간 이내(soon). 배차완료: 상차시간 지남(past). */
+export function timing(row:Pick<Order,'pickupAt'|'status'>,now=Date.now()):'overdue'|'soon'|'past'|''{
+ const m=minutesToPickup(row,now);if(!Number.isFinite(m))return '';
+ if(row.status==='배차전')return m<0?'overdue':m<=SOON_MINUTES?'soon':'';
+ return m<0?'past':'';
+}
+export const span=(min:number)=>{const m=Math.abs(min),h=Math.floor(m/60),d=Math.floor(h/24);return d>=1?d+'일 '+(h%24)+'시간':h?h+'시간'+(m%60?' '+(m%60)+'분':''):m+'분';};
+/** 12/17 정환: 행 색은 하차 '당착' 배차전 건만, 상차시간 지난 정도로 — 1시간 미만 색 없음, 1시간 이상 주황, 3시간 이상 빨강. 내일착·지정 하차는 색을 바꾸지 않는다. */
+export function lateLevel(row:Pick<Order,'pickupAt'|'status'|'arrivalMode'>,now=Date.now()):'red'|'orange'|''{
+ if(row.status!=='배차전'||(row.arrivalMode||'instant')!=='instant')return '';const m=minutesToPickup(row,now);if(!Number.isFinite(m))return '';
+ return m<=-180?'red':m<=-60?'orange':'';
+}
+export function rowClass(row:Order,admin:boolean){
+ const t=admin?timing(row):'',level=admin?lateLevel(row):'';
+ return [row.urgent?(row.status==='배차전'?'row-urgent':'row-urgent-done'):'',level==='red'?'row-overdue':level==='orange'?'row-late':'',t==='past'?'row-past':''].filter(Boolean).join(' ');
+}
+/** 배차관리자 화면 정렬: 지난 배차전 → 긴급 배차전 → 2시간 내 배차전 → 나머지 배차전(시간순) → 배차완료(최근순). */
+export function byPriority(a:Order,b:Order){
+ const rank=(o:Order)=>{const t=timing(o);return o.status!=='배차전'?4:t==='overdue'?0:o.urgent?1:t==='soon'?2:3;};
+ const ra=rank(a),rb=rank(b);if(ra!==rb)return ra-rb;
+ return ra===4?b.pickupAt.localeCompare(a.pickupAt):a.pickupAt.localeCompare(b.pickupAt);
+}
+function timingTag(row:Order){
+ const t=timing(row),m=minutesToPickup(row);
+ if(t==='overdue'){const level=lateLevel(row);return '<span class="time-tag '+(level==='red'?'overdue':level==='orange'?'late':'waiting')+'" title="상차시간이 지났는데 아직 배차전입니다">'+span(m)+' 지남</span>';}
+ if(t==='soon')return '<span class="time-tag waiting" title="2시간 안에 상차합니다">'+(m<=0?'곧':span(m)+' 후')+' 상차</span>';
+ if(t==='past')return '<span class="time-tag past">상차 지남</span>';
+ return '';
+}
+/** showDate: 월별 보기처럼 여러 날짜가 섞일 때 상차 시간 앞에 날짜(MM/DD)를 붙인다. */
+export function gridMarkup(row:Order,key:GridColumn['key'],admin:boolean,owners?:(companyId:string)=>string,showDate=false){
+ if(key==='pickupStop')return (row.originName?'<div class="stop-location stop-name">'+esc(row.originName)+'</div><div class="stop-address">'+esc(row.origin)+'</div>':'<div class="stop-location">'+esc(row.origin)+'</div>')+'<div class="stop-time">'+(showDate?'<span class="stop-date">'+esc(row.pickupAt.slice(5,10).replace('-','/'))+'</span> ':'')+(row.pickupMode==='now'?'지금':esc(row.pickupAt.slice(11,16)))+(admin?timingTag(row):'')+'</div>';
+ if(key==='arrivalStop'){
+  // 12/18 정환 B안: 하차지 이름 앞에 당착(남색)·낼착(보라)·당일/날짜(회색) 라벨. 행 색 규칙(lateLevel)과 별개.
+  const mode=row.arrivalMode||'instant',word=mode==='instant'?'당착':mode==='next'?'낼착':mode==='same'?'당일':esc((row.arrivalDate||'').slice(5).replace('-','/'));
+  const label=(n:string)=>'<span class="arr-head"><span class="arr-tag arr-'+mode+'">'+word+'</span><span>'+n+'</span></span>';
+  const head=row.destinationName?'<div class="stop-location stop-name">'+label(esc(row.destinationName))+'</div><div class="stop-address">'+esc(row.destination)+'</div>':'<div class="stop-location">'+label(esc(row.destination))+'</div>';
+  const time=mode==='instant'?'':'<span class="arr-time">'+esc(row.arrivalTime||'')+'</span>',dist=row.distanceKm!=null?'<span class="row-distance" title="카카오 자동차 추천경로">'+row.distanceKm.toLocaleString('ko-KR')+'km</span>':'';
+  return head+(time||dist?'<div class="stop-time">'+time+dist+'</div>':'')+(row.destinationNote?'<div class="row-note stop-note">'+esc(row.destinationNote)+'</div>':'');
+ }
+ if(key==='bill'&&!admin)return row.bill?'<b class="bill-amount">'+gridValue(row,'bill')+'<small>원</small></b>':'<span class="muted">금액 확인 중</span>';
+ if(key==='status')return badge(row.status)+(row.urgent?'<span class="urgent-tag">긴급</span>':'')+(row.createdAt?'<small class="created-at" title="오더 등록 시각"><span>등록</span> <span>'+esc(createdLabel(row.createdAt))+'</span></small>':'');
+ if(key==='companyId'){const who=owners?.(row.companyId);return esc(row.companyId)+(who?'<small class="owner-line">'+esc(who)+'</small>':'');}
+ if(key==='load')return '<b>'+esc(row.palletCount?row.tonnage==='차종 확인'?'파레트 '+row.palletCount+'개':row.tonnage+' · '+row.palletCount+'파레트':row.tonnage)+(row.cargo?.trim()?' · '+esc(row.cargo):'')+'</b>'+(row.tonnage==='차종 확인'?'<br><span class="load-pending">차종 확인</span>':'')+(row.notes?'<br><span class="row-note">'+esc(row.notes)+'</span>':'');
+ if(key==='driverInfo')return (admin?'<div class="driver-tools"><input class="driver-paste" data-driver-order="'+esc(row.id)+'" aria-label="기사정보 붙여넣기" placeholder="기사정보 붙여넣기" autocomplete="off"><button type="button" class="sms-btn" data-act="sms" data-id="'+esc(row.id)+'" title="기사에게 보낼 문자 만들기">문자</button></div>':'')+(row.vehicle?'<span class="driver-vehicle">'+esc(row.vehicle)+'</span><span class="driver-person">'+esc(row.driver)+' <span>'+esc(row.phone)+'</span></span>':'<span class="muted">기사 배정 대기</span>');
+ // 12/18 정환: 매입처(짧게)·비고·오더NO도 청구·지급 아래에서 바로 직접 입력(배차일보 매입코드에 쓰임).
+ // 12/17 정환: 청구·지급은 상세창에 들어가지 않고 칸에서 바로(엑셀처럼) 고친다. Enter·Tab·다른 곳 클릭 시 저장.
+ if(key==='finance'){const money=(k:'bill'|'pay',l:string)=>'<label class="money-cell"><small>'+l+'</small><input class="money-input" data-money="'+k+'" data-money-order="'+esc(row.id)+'" inputmode="numeric" autocomplete="off" aria-label="'+l+'운임" value="'+(row[k]?gridValue(row,k):'')+'" placeholder="0"></label>';
+   const pending=row.tonnage==='차종 확인'&&row.billSource!=='manual'&&!row.bill;
+   return '<div class="finance-edit">'+money('bill','청구')+money('pay','지급')+'<div class="buyer-line"><label class="money-cell buyer-cell"><small>매입처</small><input class="buyer-input buyer-inline" data-buyer-order="'+esc(row.id)+'" maxlength="100" autocomplete="off" aria-label="매입처" value="'+esc(row.buyer||'')+'" placeholder="직접 입력"></label><label class="money-cell remark-cell"><small>비고</small><input class="remark-input remark-inline" data-remark-order="'+esc(row.id)+'" maxlength="200" autocomplete="off" aria-label="비고" value="'+esc(row.remark||'')+'" title="'+esc(row.remark||'')+'"></label></div><label class="money-cell orderno-cell"><small>오더NO</small><input class="orderno-input orderno-inline" data-orderno-order="'+esc(row.id)+'" maxlength="50" autocomplete="off" aria-label="오더NO" value="'+esc(row.orderNo||'')+'"></label></div><div class="finance-sub">'+(pending?'<span class="muted">차종 확인 후 견적</span>':gridValue(row,'profit')+'원 <span>'+gridValue(row,'margin')+'</span>')+'</div>';}
+ return esc(gridValue(row,key));
+}

@@ -1,0 +1,9 @@
+node_modules
+.next
+.data
+notifier
+tests
+scripts
+_backup*
+*.bak
+Start-Demo.cmd

@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+process.env.DEMO_DB_PATH=join(mkdtempSync(join(tmpdir(),'dispatch-origins-')),'db.sqlite');
+const {demoLogin,demoRead,demoMutate}=await import('../lib/demo.ts');
+test('customers manage only their origin lists, keeping quotes, default settings and orders intact',()=>{
+ const admin=demoLogin('admin','Daewon!2026').accessToken,customer=demoLogin('hanbit','Daewon!2026').accessToken;
+ const settings={companyId:'한빛산업',version:0,origins:['1공장'],defaultOrigin:'1공장',lockedOrigin:false,rates:[{origin:'',destination:'인천',tonnage:'5톤',bill:250000}],quoteFile:'비공개견적.xlsx'};
+ demoMutate(admin,{type:'settings.save',settings});
+ const before=demoRead(admin).orders;
+ demoMutate(customer,{type:'origins.save',companyId:'한빛산업',version:1,origins:['1공장','2공장'],rates:[],quoteFile:''});
+ let saved=demoRead(admin).settings.find(s=>s.companyId==='한빛산업');assert.deepEqual(saved.rates,settings.rates);assert.equal(saved.quoteFile,settings.quoteFile);assert.equal(saved.defaultOrigin,'1공장');
+ assert.equal(demoRead(customer).settings[0].rates.length,0);
+ assert.throws(()=>demoMutate(customer,{type:'origins.save',companyId:'미래정공',version:0,origins:['침범']}),e=>e.status===403);
+ assert.throws(()=>demoMutate(customer,{type:'origins.save',companyId:'한빛산업',version:1,origins:[]}),e=>e.status===409);
+ assert.throws(()=>demoMutate(customer,{type:'origins.save',companyId:'한빛산업',version:2,origins:['중복','중 복']}),e=>e.status===400);
+ demoMutate(customer,{type:'origins.save',companyId:'한빛산업',version:2,origins:['2공장']});
+ saved=demoRead(admin).settings[0];assert.equal(saved.defaultOrigin,'');assert.deepEqual(saved.rates,settings.rates);assert.deepEqual(demoRead(admin).orders,before);
+});
+test('pallet-only requests wait for truck selection, then retain pallet count and get the actual truck quote',()=>{
+ const admin=demoLogin('admin','Daewon!2026').accessToken,customer=demoLogin('hanbit','Daewon!2026').accessToken;
+ const id=randomUUID(),draft={pickupAt:'2026-12-03T10:00',origin:'2공장',destination:'인천',tonnage:'차종 확인',palletCount:6,cargo:'부품',notes:'1100×1100 / 총 2톤'};
+ demoMutate(customer,{type:'orders',rows:[{id,version:0,changes:draft}]});
+ let row=demoRead(admin).orders.find(o=>o.id===id);assert.equal(row.palletCount,6);assert.equal(row.billSource,'unmatched');assert.equal(row.bill,0);
+ for(const palletCount of [0,-1,1.5,1000,'6'])assert.throws(()=>demoMutate(customer,{type:'orders',rows:[{id,version:1,changes:{palletCount}}]}),e=>e.status===400);
+ demoMutate(admin,{type:'orders',rows:[{id,version:1,changes:{tonnage:'5톤'}}]});
+ row=demoRead(admin).orders.find(o=>o.id===id);assert.equal(row.palletCount,6);assert.equal(row.bill,250000);assert.equal(row.billSource,'quote');
+});
