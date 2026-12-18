@@ -58,8 +58,8 @@ export async function handlePortal(req:Request):Promise<Response>{
           const snapshot=local?local.demoRead(access):await prod!.productionRead(access);
           cmd.rows=await enrichDistances(cmd.rows,snapshot.orders);
         }
-        if(local)local.demoMutate(access,cmd);else await prod!.productionMutate(access,cmd);
-        return result({ok:true});
+        const out=local?local.demoMutate(access,cmd):await prod!.productionMutate(access,cmd);
+        return result({ok:true,...(out||{})});
       }
       return fail(404,'요청을 찾을 수 없습니다.');
     };

@@ -29,7 +29,9 @@ test('tenant lifecycle, access controls, atomic batch and audit',async t=>{
   assert.equal((await save(other,[{...draft,id:randomUUID(),companyId:'한빛산업'}])).status,403);
   assert.equal((await save(customer,[{id,version:2,changes:{pay:100}}])).status,403);
   assert.equal((await call('save',{type:'account.create'},customer)).status,403);
-  const s=await state(customer);assert.ok(s.orders.every(o=>o.companyId==='한빛산업'&&!('bill' in o)&&!('pay' in o)));assert.equal(s.audit.length+s.accounts.length,0);
+  const s=await state(customer);assert.ok(s.orders.every(o=>o.companyId==='한빛산업'&&!('bill' in o)&&!('pay' in o)));assert.equal(s.audit.length,0);
+  // 12/18: 고객사는 자기 회사 담당자(아이디·이름·상태)만 본다.
+  assert.ok(s.accounts.length>0&&s.accounts.every(a=>a.companyId==='한빛산업'&&a.role==='customer'&&!('companies' in a)&&!('master' in a)));
  });
  await t.test('two-row paste is all-or-nothing',async()=>{
   const before=(await state(admin)).orders.length;

@@ -7,6 +7,7 @@ import type { CompanySettings } from './types.ts';
 import type { Actor, Audit, Command, Order, State } from './types.ts';
 import { shapeAlerts, type AlertFeed, type RawAlert } from './alerts.ts';
 import { validateCodes, mergeCodes } from './report.ts';
+import { nextContactId, contactName, goodPassword } from './contacts.ts';
 import type { PartnerCode } from './types.ts';
 
 export function fail(status:number,message:string):never { throw Object.assign(new Error(message),{status}); }
@@ -132,7 +133,7 @@ export function demoRead(token:string):State{
   const showBill=!admin&&settings.some(s=>s.companyId===a.companyId&&s.showBill===true);
   // 12/17: 등록 시각이 없는 예전 오더는 변경 이력의 첫 '접수' 시각으로 채운다.
   const received=new Map<string,string>();for(const h of db().prepare('SELECT data FROM history').all()){const e=JSON.parse(String(h.data)) as Audit;if(e.action==='접수'&&e.orderId&&(!received.has(e.orderId)||e.at<received.get(e.orderId)!))received.set(e.orderId,e.at);}
-  return {actor:a,settings,orders:rows.map(r=>{const o=JSON.parse(String(r.data));if(!o.createdAt&&received.has(o.id))o.createdAt=received.get(o.id);if(!admin){delete o.buyer;delete o.remark;delete o.orderNo;if(!showBill)delete o.bill;else o.bill=o.bill||0;delete o.pay;delete o.billSource;if(o.status==='배차전'){o.vehicle='';o.driver='';o.phone='';}}return o}).sort((x,y)=>y.pickupAt.localeCompare(x.pickupAt)),accounts:admin?db().prepare('SELECT profile FROM accounts ORDER BY login').all().map(r=>JSON.parse(String(r.profile))):[],audit:admin?db().prepare('SELECT data FROM history ORDER BY rowid DESC LIMIT 1000').all().map(r=>JSON.parse(String(r.data))):[],...(admin?(()=>{const b=codeBook();return {codes:b.codes,codesVersion:b.version};})():{})};
+  return {actor:a,settings,orders:rows.map(r=>{const o=JSON.parse(String(r.data));if(!o.createdAt&&received.has(o.id))o.createdAt=received.get(o.id);if(!admin){delete o.buyer;delete o.remark;delete o.orderNo;if(!showBill)delete o.bill;else o.bill=o.bill||0;delete o.pay;delete o.billSource;if(o.status==='배차전'){o.vehicle='';o.driver='';o.phone='';}}return o}).sort((x,y)=>y.pickupAt.localeCompare(x.pickupAt)),accounts:admin?db().prepare('SELECT profile FROM accounts ORDER BY login').all().map(r=>JSON.parse(String(r.profile))):db().prepare("SELECT profile FROM accounts WHERE json_extract(profile,'$.companyId')=? AND json_extract(profile,'$.role')='customer' ORDER BY login").all(a.companyId).map(r=>{const p=JSON.parse(String(r.profile));return {id:p.id,loginId:p.loginId,name:p.name,companyId:p.companyId,role:p.role,active:p.active};}),audit:admin?db().prepare('SELECT data FROM history ORDER BY rowid DESC LIMIT 1000').all().map(r=>JSON.parse(String(r.data))):[],...(admin?(()=>{const b=codeBook();return {codes:b.codes,codesVersion:b.version};})():{})};
 
 }
 function connSettings():CompanySettings[]{return connection.prepare('SELECT data FROM settings').all().map(r=>JSON.parse(String(r.data)))}
@@ -152,8 +153,8 @@ function validateOrder(o:Order){
   if(o.status!=='배차전'&&(!o.vehicle.trim()||!o.driver.trim()||!o.phone.trim()))fail(400,'배차 완료에 필요한 차량번호, 기사명, 연락처를 입력하세요.');
 }
 function shortText(v:unknown,length=100){return typeof v==='string'&&v.trim().length>0&&v.length<=length;}
-export function demoMutate(token:string,cmd:Command){
-  const conn=db();conn.exec('BEGIN IMMEDIATE');
+export function demoMutate(token:string,cmd:Command):{loginId?:string}{
+  const conn=db();conn.exec('BEGIN IMMEDIATE');let created='';
   try{
     const a=actor(token),admin=a.role==='admin';
     if(cmd.type==='orders'){
@@ -213,7 +214,7 @@ export function demoMutate(token:string,cmd:Command){
       conn.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(company) DO UPDATE SET data=excluded.data').run(saved.companyId,JSON.stringify(saved));
       log(a,'','하차지 목록',saved.companyId+' · '+destinations.length+'개');
     }else{
-      if(!admin)fail(403,'관리자 권한이 필요합니다.');
+      if(!admin&&cmd.type!=='password.change'&&cmd.type!=='contact.create')fail(403,'관리자 권한이 필요합니다.');
       if(cmd.type==='settings.save'){
         validateSettings(cmd.settings);const incoming=cmd.settings,current=settingsFor(incoming.companyId);
         if((current?.version||0)!==incoming.version)fail(409,'업체 설정이 변경됐습니다. 화면을 닫고 다시 확인하세요.');
@@ -286,7 +287,23 @@ export function demoMutate(token:string,cmd:Command){
         if(cmd.password!==undefined){if(typeof cmd.password!=='string'||cmd.password.length<8||cmd.password.length>128)fail(400,'비밀번호는 8~128자입니다.');conn.prepare('UPDATE accounts SET secret=? WHERE id=?').run(encode(cmd.password),cmd.id);}
         if(!target.active||cmd.password)conn.prepare('DELETE FROM sessions WHERE uid=?').run(cmd.id);
         log(a,'','계정 변경',target.loginId+' · '+(cmd.password?'비밀번호 재설정':target.active?'이용 재개':'이용 중지'));
+      }else if(cmd.type==='password.change'){
+        // 12/18: 본인 비밀번호 변경. 현재 비밀번호를 확인한다.
+        if(!goodPassword(cmd.password))fail(400,'새 비밀번호는 8~128자로 입력하세요.');
+        const row=conn.prepare('SELECT secret FROM accounts WHERE id=?').get(a.id);if(!row||typeof cmd.current!=='string'||!matches(cmd.current,String(row.secret)))fail(400,'현재 비밀번호가 맞지 않습니다.');
+        conn.prepare('UPDATE accounts SET secret=? WHERE id=?').run(encode(cmd.password),a.id);
+        log(a,'','비밀번호 변경',a.loginId+' · 본인');
+      }else if(cmd.type==='contact.create'){
+        // 12/18: 고객사가 자기 회사 담당자를 추가한다. 아이디는 자동(print01 → print02).
+        if(admin)fail(403,'고객사 계정에서 쓰는 기능입니다.');
+        if(!contactName(cmd.name)||!goodPassword(cmd.password))fail(400,'담당자 이름과 비밀번호(8~128자)를 확인하세요.');
+        const mine=conn.prepare("SELECT login FROM accounts WHERE json_extract(profile,'$.companyId')=? AND json_extract(profile,'$.role')='customer'").all(a.companyId).map(r=>String(r.login));
+        let id='';for(let i=0;i<50;i++){const c=nextContactId(a.loginId,mine,i);if(c.length<=40&&!conn.prepare('SELECT id FROM accounts WHERE login=?').get(c)){id=c;break;}}
+        if(!id)fail(409,'새 아이디를 만들지 못했습니다. 대원물류에 문의하세요.');
+        addAccount(id,a.companyId,cmd.name.trim(),'customer',cmd.password);log(a,'','담당자 추가',id+' · '+a.companyId+' · '+cmd.name.trim());
+        created=id;
       }else fail(400,'지원하지 않는 작업입니다.');
     }conn.exec('COMMIT');
   }catch(e){conn.exec('ROLLBACK');throw e;}
+  return created?{loginId:created}:{};
 }

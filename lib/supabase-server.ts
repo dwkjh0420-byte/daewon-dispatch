@@ -6,6 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Actor, Command, Order, RowChange, State, CompanySettings } from './types';
 import { shapeAlerts, type AlertFeed, type AlertOrder, type RawAlert } from './alerts';
 import { validateCodes } from './report';
+import { nextContactId, contactName, goodPassword } from './contacts';
 import type { PartnerCode } from './types';
 
 const loginPattern = /^[a-z0-9][a-z0-9._-]{2,39}$/;
@@ -63,7 +64,8 @@ export const productionActor = (token: string) => rpc<Actor>(token, 'dispatch_ac
 export async function productionRead(token:string):Promise<State>{
   const state=await rpc<State>(token,'dispatch_state');
   const settings=await rpc<CompanySettings[]>(token,'dispatch_settings');
-  if(state.actor?.role!=='admin')return {...state,settings};
+  // 12/18: 고객사는 자기 회사 담당자 목록(아이디·이름·상태)을 받는다(migration 015).
+  if(state.actor?.role!=='admin')return {...state,settings,accounts:await rpc<Actor[]>(token,'dispatch_company_contacts').catch(()=>[] as Actor[])};
   // 12/17: 관리자만 거래처 코드표와 오더별 매입처(migration 013)를 받는다.
   const report=await rpc<{codes:PartnerCode[];codesVersion:number;buyers:Record<string,string>;remarks?:Record<string,string>;orderNos?:Record<string,string>}>(token,'dispatch_report');
   return {...state,settings,codes:report.codes||[],codesVersion:report.codesVersion||0,orders:state.orders.map(o=>{const buyer=report.buyers?.[o.id],remark=report.remarks?.[o.id],orderNo=report.orderNos?.[o.id];return buyer||remark||orderNo?{...o,...(buyer?{buyer}:{}),...(remark?{remark}:{}),...(orderNo?{orderNo}:{})}:o;})};
@@ -141,9 +143,11 @@ function adminAuthError(error: { code?: string; status?: number }) {
   fail(503, '계정 변경을 저장하지 못했습니다. 인증 서버 설정을 확인해 주세요.');
 }
 
-export async function productionMutate(token: string, command: Command): Promise<void> {
+export async function productionMutate(token: string, command: Command): Promise<{ loginId?: string } | void> {
   const actor = await productionActor(token);
   if (!command || typeof command !== 'object') fail(400, '올바르지 않은 요청입니다.');
+  if (command.type === 'password.change') return changeOwnPassword(actor, command.current, command.password);
+  if (command.type === 'contact.create') return createContact(token, actor, command.name, command.password);
   if (command.type === 'orders') return saveOrders(token, actor, command.rows);
   if(command.type==='origins.save'){
     if(actor.role!=='admin'&&command.companyId!==actor.companyId)fail(403,'자기 회사의 상차지만 관리할 수 있습니다.');
@@ -214,6 +218,41 @@ export async function productionMutate(token: string, command: Command): Promise
       ...(active !== undefined ? { active } : {}) } },
   });
   if (error) adminAuthError(error);
+}
+
+// 12/18: 본인 비밀번호 변경. 현재 비밀번호로 한 번 로그인해 확인한 뒤(그 세션은 바로 닫음) 바꾼다.
+async function changeOwnPassword(actor: Actor, current: unknown, password: unknown) {
+  if (!goodPassword(password)) fail(400, '새 비밀번호는 8~128자로 입력하세요.');
+  if (typeof current !== 'string' || !current || current.length > 128) fail(400, '현재 비밀번호가 맞지 않습니다.');
+  const check = await client().auth.signInWithPassword({ email: loginEmail(actor.loginId), password: current });
+  if (check.error?.status === 429) fail(429, '잠시 후 다시 시도해 주세요.');
+  if (check.error || !check.data.session) fail(400, '현재 비밀번호가 맞지 않습니다.');
+  const manager = client(undefined, true).auth.admin;
+  await manager.signOut(check.data.session.access_token, 'local').catch(() => {});
+  const { error } = await manager.updateUserById(actor.id, {
+    password: password as string,
+    app_metadata: { dispatch_command: { nonce: randomUUID(), by: actor.id, action: 'update', resetPassword: true } },
+  });
+  if (error) adminAuthError(error);
+}
+
+// 12/18: 고객사 담당자 추가. 아이디는 만드는 사람 아이디 끝 숫자 +1(print01 → print02). 다른 업체와 겹치면 다음 번호.
+async function createContact(token: string, actor: Actor, name: unknown, password: unknown) {
+  if (actor.role !== 'customer') fail(403, '고객사 계정에서 쓰는 기능입니다.');
+  if (!contactName(name) || !goodPassword(password)) fail(400, '담당자 이름과 비밀번호(8~128자)를 확인하세요.');
+  const mine = (await rpc<Actor[]>(token, 'dispatch_company_contacts')).map(a => a.loginId);
+  const manager = client(undefined, true).auth.admin;
+  for (let i = 0; i < 20; i++) {
+    const loginId = nextContactId(actor.loginId, mine, i);
+    if (!loginPattern.test(loginId)) break;
+    const { error } = await manager.createUser({
+      email: loginEmail(loginId), password: password as string, email_confirm: true,
+      app_metadata: { dispatch_command: { nonce: randomUUID(), by: actor.id, action: 'create', loginId, name: (name as string).trim(), companyId: actor.companyId, role: 'customer' } },
+    });
+    if (!error) return { loginId };
+    if (!['email_exists', 'user_already_exists'].includes(error.code ?? '')) adminAuthError(error);
+  }
+  fail(409, '새 아이디를 만들지 못했습니다. 대원물류에 문의하세요.');
 }
 
 // 12/17: 배차관리자 PC 알림 프로그램. cursor는 's:시각'(2분 겹쳐 읽기) 또는 'x:시각'(이어 읽기).
