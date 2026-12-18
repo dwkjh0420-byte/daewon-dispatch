@@ -61,7 +61,14 @@ function timingTag(row:Order){
 function seenTag(row:Order){const b=(row as Order&{seenBadge?:string}).seenBadge;return b==='new'?'<span class="seen-badge new" title="새로 들어온 오더입니다. 행을 열면 사라집니다.">신규</span>':b==='edit'?'<span class="seen-badge edit" title="고객사가 접수 내용을 바꿨습니다. 행을 열면 사라집니다.">수정</span>':'';}
 /** showDate: 월별 보기처럼 여러 날짜가 섞일 때 상차 시간 앞에 날짜(MM/DD)를 붙인다. */
 export function gridMarkup(row:Order,key:GridColumn['key'],admin:boolean,owners?:(companyId:string)=>string,showDate=false){
- if(key==='pickupStop')return seenTag(row)+(row.originName?'<div class="stop-location stop-name">'+esc(row.originName)+'</div><div class="stop-address">'+esc(row.origin)+'</div>':'<div class="stop-location">'+esc(row.origin)+'</div>')+'<div class="stop-time">'+(showDate?'<span class="stop-date">'+esc(row.pickupAt.slice(5,10).replace('-','/'))+'</span> ':'')+(row.pickupMode==='now'?'지금':esc(row.pickupAt.slice(11,16)))+(admin?timingTag(row):'')+'</div>';
+ if(key==='pickupStop'){
+  // 12/18 정환: 하차 당착·낼착처럼 상차지 업체명 앞에 '지금'(초록)·시각(진한 청록) 라벨. 날짜(월별)·임박/지남 표시는 다음 줄.
+  const now=row.pickupMode==='now',tag='<span class="arr-tag pick-tag '+(now?'pick-now':'pick-time')+'">'+(now?'지금':esc(row.pickupAt.slice(11,16)))+'</span>';
+  const label=(n:string)=>'<span class="arr-head">'+tag+'<span>'+n+'</span></span>';
+  const head=row.originName?'<div class="stop-location stop-name">'+label(esc(row.originName))+'</div><div class="stop-address">'+esc(row.origin)+'</div>':'<div class="stop-location">'+label(esc(row.origin))+'</div>';
+  const date=showDate?'<span class="stop-date">'+esc(row.pickupAt.slice(5,10).replace('-','/'))+'</span>':'',late=admin?timingTag(row):'';
+  return seenTag(row)+head+(date||late?'<div class="stop-time">'+date+late+'</div>':'');
+ }
  if(key==='arrivalStop'){
   // 12/18 정환 B안: 하차지 이름 앞에 당착(남색)·낼착(보라)·당일/날짜(회색) 라벨. 행 색 규칙(lateLevel)과 별개.
   const mode=row.arrivalMode||'instant',word=mode==='instant'?'당착':mode==='next'?'낼착':mode==='same'?'당일':esc((row.arrivalDate||'').slice(5).replace('-','/'));

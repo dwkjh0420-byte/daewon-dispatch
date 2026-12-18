@@ -401,3 +401,5 @@ input,select,textarea{color:#0f172a}
 .danger-zone small{color:#64748b;font-size:12px;flex:1;min-width:180px}
 button.danger{background:#fff;border:1px solid #dc2626;color:#b91c1c;font-weight:700}
 button.danger[data-armed="1"]{background:#dc2626;color:#fff}
+/* 12/18 정환: 상차 라벨(하차 당착·낼착과 같은 모양) */
+.pick-now{background:#15803d;color:#fff}.pick-time{background:#0f766e;color:#fff;font-variant-numeric:tabular-nums}
