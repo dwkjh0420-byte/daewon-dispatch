@@ -22,6 +22,8 @@ export interface Order {
   destinationName?: string;
   /** 상차 업체명(선택). origin은 주소만 담는다. */
   originName?: string;
+  /** 12/18: 접수한 계정 종류(customer면 배차관리자는 접수 내용을 못 고침), 마지막으로 고친 사람 이름·종류. */
+  createdRole?: string; updatedBy?: string; updatedRole?: string;
   /** 12/17: 매입처(24시콜·원콜·화물맨 등, 거래처 코드표의 이름). 관리자만 보고 고친다. 차도리 배차일보 매입처·매입코드로 내려간다. */
   buyer?: string;
   /** 12/18 배차관리자 비고(관리자만, 차도리 AG 비고 칸). */
@@ -59,6 +61,8 @@ export type Command = { type: 'orders'; rows: RowChange[] }
   // 12/18: 본인 비밀번호 변경(모든 계정), 고객사 담당자 추가(아이디 자동)
   | { type: 'password.change'; current: string; password: string }
   | { type: 'contact.create'; name: string; password: string }
+  // 12/18: 총관리자만 고객사 계정 삭제
+  | { type: 'account.delete'; id: string }
   | { type: 'companies.save'; id: string; companies: string[] }
   | { type: 'origins.save'; companyId: string; version: number; origins: string[]; originNames?: OriginName[] }
   | { type: 'destinations.save'; companyId: string; version: number; destinations: SavedDestination[] }

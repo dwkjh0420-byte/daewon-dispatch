@@ -8,6 +8,7 @@ import type { Actor, Audit, Command, Order, State } from './types.ts';
 import { shapeAlerts, type AlertFeed, type RawAlert } from './alerts.ts';
 import { validateCodes, mergeCodes } from './report.ts';
 import { nextContactId, contactName, goodPassword } from './contacts.ts';
+import { requestFields, requestLocked, lockMessage } from './order-lock.ts';
 import type { PartnerCode } from './types.ts';
 
 export function fail(status:number,message:string):never { throw Object.assign(new Error(message),{status}); }
@@ -170,6 +171,7 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
         if(!admin&&previous&&previous.status!=='배차전')fail(403,'배차 이후 수정은 배차팀에 문의하세요.');
         if(!previous&&admin&&!conn.prepare("SELECT id FROM accounts WHERE json_extract(profile,'$.companyId')=? AND json_extract(profile,'$.role')='customer'").get(company))fail(400,'등록된 고객사를 선택하세요.');
         const allowed=admin?[...clientFields,...staffFields]:clientFields;
+        if(previous&&requestLocked(a,previous)&&Object.entries(r.changes).some(([k,v])=>(requestFields as readonly string[]).includes(k)&&v!==(previous[k as keyof Order]??(k==='urgent'?false:k==='palletCount'?0:''))))fail(403,lockMessage);
         for(const [k,v] of Object.entries(r.changes)){
           if(!allowed.includes(k))fail(403,'수정할 수 없는 항목입니다.');
           if(k==='billSource'){if(v!=='quote')fail(400,'자동운임 전환 값을 확인하세요.');}
@@ -190,6 +192,7 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
         }
         if(o.billSource&&!['quote','manual','unmatched'].includes(o.billSource))fail(400,'청구 운임 적용 방식을 확인하세요.');
         if(clientFields.slice(0,6).some(k=>typeof o[k as keyof Order]!=='string'))fail(400,'필수 입력 항목을 확인하세요.');
+        if(!previous)o.createdRole=a.role;o.updatedBy=a.name;o.updatedRole=a.role;
         validateOrder(o); saveOrder(o);
         log(a,o.id,previous?'수정':'접수',Object.entries({...r.changes,bill:o.bill,billSource:o.billSource,status:o.status}).filter(([k,v])=>v!==previous?.[k as keyof Order]).map(([k,v])=>fieldNames[k]+' '+(previous?String(previous[k as keyof Order]??'')+' → ':'')+String(v)).join(' · '),Object.keys(r.changes).filter(k=>(r.changes as Record<string,unknown>)[k]!==previous?.[k as keyof Order]));
       }
@@ -287,6 +290,13 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
         if(cmd.password!==undefined){if(typeof cmd.password!=='string'||cmd.password.length<8||cmd.password.length>128)fail(400,'비밀번호는 8~128자입니다.');conn.prepare('UPDATE accounts SET secret=? WHERE id=?').run(encode(cmd.password),cmd.id);}
         if(!target.active||cmd.password)conn.prepare('DELETE FROM sessions WHERE uid=?').run(cmd.id);
         log(a,'','계정 변경',target.loginId+' · '+(cmd.password?'비밀번호 재설정':target.active?'이용 재개':'이용 중지'));
+      }else if(cmd.type==='account.delete'){
+        // 12/18: 고객사 계정 삭제는 총관리자만. 오더는 업체에 붙어 있어 그대로 남는다.
+        if(!a.master)fail(403,'고객사 계정 삭제는 총관리자만 할 수 있습니다.');
+        const row=conn.prepare('SELECT profile FROM accounts WHERE id=?').get(cmd.id);if(!row)fail(404,'계정을 찾을 수 없습니다.');
+        const target:Actor=JSON.parse(String(row.profile));if(target.role!=='customer')fail(403,'고객사 계정만 삭제할 수 있습니다.');
+        conn.prepare('DELETE FROM sessions WHERE uid=?').run(cmd.id);conn.prepare('DELETE FROM accounts WHERE id=?').run(cmd.id);
+        log(a,'','고객사 계정 삭제',target.companyId+' / '+target.loginId+' · '+target.name);
       }else if(cmd.type==='password.change'){
         // 12/18: 본인 비밀번호 변경. 현재 비밀번호를 확인한다.
         if(!goodPassword(cmd.password))fail(400,'새 비밀번호는 8~128자로 입력하세요.');

@@ -18,7 +18,7 @@ export async function serveDemo(req){
  if(req.method!=='GET')return new Response(null,{status:405});
  const response=(body,mime)=>new Response(body,{headers:{'Content-Type':mime.startsWith('font/')?mime:mime+'; charset=utf-8','Cache-Control':mime.startsWith('font/')?'public, max-age=31536000, immutable':'no-store','X-Content-Type-Options':'nosniff'}});
  if(url.pathname==='/')return response(html,'text/html');
- if(['/lib/export.ts','/lib/dispatch-rules.ts','/lib/report.ts','/lib/xls-template.ts'].includes(url.pathname))return response(stripTypeScriptTypes(await readFile(join(root,url.pathname.slice(1)),'utf8')),'text/javascript');
+ if(['/lib/export.ts','/lib/dispatch-rules.ts','/lib/report.ts','/lib/xls-template.ts','/lib/order-lock.ts'].includes(url.pathname))return response(stripTypeScriptTypes(await readFile(join(root,url.pathname.slice(1)),'utf8')),'text/javascript');
  if(sources.has(url.pathname))return response(stripTypeScriptTypes(await readFile(join(root,url.pathname.slice(1)),'utf8')),'text/javascript');
  if(files.has(url.pathname))return response(await readFile(join(root,'public',url.pathname.slice(1))),files.get(url.pathname));
  return new Response(null,{status:404});

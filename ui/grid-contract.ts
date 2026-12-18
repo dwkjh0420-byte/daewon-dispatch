@@ -12,7 +12,9 @@ export function columns(admin:boolean,showBill=false):GridColumn[]{
 }
 export type GridOptions={rows:Order[];admin:boolean;showBill?:boolean;showDate?:boolean;owners?:(companyId:string)=>string;open:(row:Order)=>void;save:(row:Order,key:keyof Order,value:string)=>void;paste:(row:Order,key:string,text:string)=>void;origins:(row:Order)=>string[];locked:(row:Order)=>boolean;error:(message:string)=>void};
 export type GridMount=(el:HTMLElement,options:GridOptions)=>()=>void;
-export function editable(row:Order,key:string,admin:boolean){return (admin||row.status==='배차전')&&((cols as ReadonlyArray<readonly string[]>).some(([k])=>k===key)||(admin&&(deskCols as ReadonlyArray<readonly string[]>).some(([k])=>k===key)));}
+// 12/18: lib/order-lock.ts requestFields와 같은 목록(고객 접수 내용). lockedRequest 행에서 배차관리자는 못 고친다.
+const requestKeys=['pickupAt','origin','destination','tonnage','cargo','notes','pickupMode','arrivalMode','arrivalTime','palletCount','arrivalDate','destinationNote','destinationName','originName'];
+export function editable(row:Order,key:string,admin:boolean){if(admin&&(row as Order&{lockedRequest?:boolean}).lockedRequest&&requestKeys.includes(key))return false;return (admin||row.status==='배차전')&&((cols as ReadonlyArray<readonly string[]>).some(([k])=>k===key)||(admin&&(deskCols as ReadonlyArray<readonly string[]>).some(([k])=>k===key)));}
 export function gridValue(row:Order,key:GridColumn['key']){
  if(key==='billSource')return row.billSource==='quote'?'견적 자동':row.billSource==='manual'?'수동 입력':'견적 확인';
  if(key==='detail')return '열기';if(key==='profit')return ((row.bill||0)-(row.pay||0)).toLocaleString('ko-KR');
@@ -55,9 +57,11 @@ function timingTag(row:Order){
  if(t==='past')return '<span class="time-tag past">상차 지남</span>';
  return '';
 }
+// 12/18: 배차관리자 화면에서 아직 확인 안 한 신규·수정 오더 뱃지(portal.ts가 seenBadge를 붙여 넘긴다).
+function seenTag(row:Order){const b=(row as Order&{seenBadge?:string}).seenBadge;return b==='new'?'<span class="seen-badge new" title="새로 들어온 오더입니다. 행을 열면 사라집니다.">신규</span>':b==='edit'?'<span class="seen-badge edit" title="고객사가 접수 내용을 바꿨습니다. 행을 열면 사라집니다.">수정</span>':'';}
 /** showDate: 월별 보기처럼 여러 날짜가 섞일 때 상차 시간 앞에 날짜(MM/DD)를 붙인다. */
 export function gridMarkup(row:Order,key:GridColumn['key'],admin:boolean,owners?:(companyId:string)=>string,showDate=false){
- if(key==='pickupStop')return (row.originName?'<div class="stop-location stop-name">'+esc(row.originName)+'</div><div class="stop-address">'+esc(row.origin)+'</div>':'<div class="stop-location">'+esc(row.origin)+'</div>')+'<div class="stop-time">'+(showDate?'<span class="stop-date">'+esc(row.pickupAt.slice(5,10).replace('-','/'))+'</span> ':'')+(row.pickupMode==='now'?'지금':esc(row.pickupAt.slice(11,16)))+(admin?timingTag(row):'')+'</div>';
+ if(key==='pickupStop')return seenTag(row)+(row.originName?'<div class="stop-location stop-name">'+esc(row.originName)+'</div><div class="stop-address">'+esc(row.origin)+'</div>':'<div class="stop-location">'+esc(row.origin)+'</div>')+'<div class="stop-time">'+(showDate?'<span class="stop-date">'+esc(row.pickupAt.slice(5,10).replace('-','/'))+'</span> ':'')+(row.pickupMode==='now'?'지금':esc(row.pickupAt.slice(11,16)))+(admin?timingTag(row):'')+'</div>';
  if(key==='arrivalStop'){
   // 12/18 정환 B안: 하차지 이름 앞에 당착(남색)·낼착(보라)·당일/날짜(회색) 라벨. 행 색 규칙(lateLevel)과 별개.
   const mode=row.arrivalMode||'instant',word=mode==='instant'?'당착':mode==='next'?'낼착':mode==='same'?'당일':esc((row.arrivalDate||'').slice(5).replace('-','/'));
@@ -67,7 +71,7 @@ export function gridMarkup(row:Order,key:GridColumn['key'],admin:boolean,owners?
   return head+(time||dist?'<div class="stop-time">'+time+dist+'</div>':'')+(row.destinationNote?'<div class="row-note stop-note">'+esc(row.destinationNote)+'</div>':'');
  }
  if(key==='bill'&&!admin)return row.bill?'<b class="bill-amount">'+gridValue(row,'bill')+'<small>원</small></b>':'<span class="muted">금액 확인 중</span>';
- if(key==='status')return badge(row.status)+(row.urgent?'<span class="urgent-tag">긴급</span>':'')+(row.createdAt?'<small class="created-at" title="오더 등록 시각"><span>등록</span> <span>'+esc(createdLabel(row.createdAt))+'</span></small>':'');
+ if(key==='status')return badge(row.status)+(row.urgent?'<span class="urgent-tag">긴급</span>':'')+(row.createdAt?'<small class="created-at" title="오더 등록 시각"><span>등록</span> <span>'+esc(createdLabel(row.createdAt))+'</span></small>':'')+(admin&&row.updatedBy?'<small class="updated-by" title="마지막으로 고친 사람·시각"><span>수정</span> <span>'+esc(row.updatedBy)+(row.updatedAt?' '+esc(createdLabel(row.updatedAt)):'')+'</span></small>':'');
  if(key==='companyId'){const who=owners?.(row.companyId);return esc(row.companyId)+(who?'<small class="owner-line">'+esc(who)+'</small>':'');}
  if(key==='load')return '<b>'+esc(row.palletCount?row.tonnage==='차종 확인'?'파레트 '+row.palletCount+'개':row.tonnage+' · '+row.palletCount+'파레트':row.tonnage)+(row.cargo?.trim()?' · '+esc(row.cargo):'')+'</b>'+(row.tonnage==='차종 확인'?'<br><span class="load-pending">차종 확인</span>':'')+(row.notes?'<br><span class="row-note">'+esc(row.notes)+'</span>':'');
  if(key==='driverInfo')return (admin?'<div class="driver-tools"><input class="driver-paste" data-driver-order="'+esc(row.id)+'" aria-label="기사정보 붙여넣기" placeholder="기사정보 붙여넣기" autocomplete="off"><button type="button" class="sms-btn" data-act="sms" data-id="'+esc(row.id)+'" title="기사에게 보낼 문자 만들기">문자</button></div>':'')+(row.vehicle?'<span class="driver-vehicle">'+esc(row.vehicle)+'</span><span class="driver-person">'+esc(row.driver)+' <span>'+esc(row.phone)+'</span></span>':'<span class="muted">기사 배정 대기</span>');

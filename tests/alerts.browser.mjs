@@ -17,13 +17,14 @@ try{
  await ctx.route('http://localhost:4177/**',async route=>{const req=route.request();const res=await serveDemo(new Request(req.url(),{method:req.method(),headers:await req.allHeaders(),body:req.postDataBuffer()||undefined}));await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())});});
  const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.goto('http://localhost:4177/?order='+id);await p.locator('[data-demo=admin]').click();
- await p.locator('#quickOrder').waitFor();
- assert.equal(await p.locator('#quickOrder [name=origin]').inputValue(),'알림링크 상차지');
+ // 12/18 정환: 알림은 수정 칸을 열지 않고 그 날짜·그 업체 목록만 보여 준다.
+ await p.locator('#grid').getByText('알림링크 상차지').first().waitFor();
+ assert.equal(await p.locator('#quickOrder').count(),0);
  assert.equal(await p.locator('[name=boardDay]').inputValue(),day);
  assert.equal(new URL(p.url()).search,'');
  // PC 프로그램이 부르는 __dwOpen: 새로 불러오지 않고 그 자리에서 연다
  await p.locator('[data-act=cancelRow]').click().catch(()=>{});await p.locator('[name=boardDay]').fill('2026-01-01');await p.locator('[name=boardDay]').dispatchEvent('change');
- await p.evaluate(id=>{window.__marker=1;window.__dwOpen(id);},id);await p.locator('#quickOrder').waitFor();
+ await p.evaluate(id=>{window.__marker=1;window.__dwOpen(id);},id);await p.locator('#grid').getByText('알림링크 상차지').first().waitFor();
  assert.equal(await p.evaluate(()=>window.__marker),1);assert.equal(await p.locator('[name=boardDay]').inputValue(),day);
  // 없는 오더 번호는 안내만 하고 평소 화면
  await p.goto('http://localhost:4177/?order='+randomUUID());await p.getByText('알림의 오더를 찾을 수 없습니다',{exact:false}).waitFor();
@@ -31,7 +32,7 @@ try{
  assert.deepEqual(errors,[]);
  // PC 프로그램 안: 머리줄 새로고침 버튼, 수정 칸이 열려 있어도(아직 안 고침) 새 오더가 목록에 바로 보임
  const app=await ctx.newPage();await app.addInitScript(()=>{window.chrome={webview:{addEventListener(){},postMessage(){}}};});
- await app.goto('http://localhost:4177/?order='+id);await app.locator('#quickOrder').waitFor();
+ await app.goto('http://localhost:4177/?order='+id);await app.locator('#grid').getByText('알림링크 상차지').first().waitFor();await app.locator('[data-act=addRow]').click();await app.locator('#quickOrder').waitFor();
  assert.equal(await app.locator('[data-act=appRefresh]').count(),1);assert.equal(await p.locator('[data-act=appRefresh]').count(),0);
  const hanbit=demoLogin('hanbit','Daewon!2026').accessToken;
  demoMutate(hanbit,{type:'orders',rows:[{id:randomUUID(),version:0,changes:{pickupAt:day+'T11:00',origin:'자동갱신 상차지',destination:'인천',tonnage:'1톤',cargo:'',notes:'',pickupMode:'time',arrivalMode:'instant',arrivalTime:''}}]});
