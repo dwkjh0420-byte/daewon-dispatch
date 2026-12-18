@@ -147,6 +147,12 @@ export async function productionMutate(token: string, command: Command): Promise
   const actor = await productionActor(token);
   if (!command || typeof command !== 'object') fail(400, '올바르지 않은 요청입니다.');
   if (command.type === 'password.change') return changeOwnPassword(actor, command.current, command.password);
+  if (command.type === 'order.cancel') {
+    // 12/18 정환(B안): 고객사는 요청만, 배차관리자가 확정·반려(migration 018).
+    if (!uuidPattern.test(command.id) || !Number.isSafeInteger(command.version) || !['request', 'confirm', 'reject'].includes(command.act)) fail(400, '취소 요청을 확인하세요.');
+    await rpc(token, 'dispatch_order_cancel', { target: command.id, expected: command.version, act: command.act });
+    return;
+  }
   if (command.type === 'name.change') return changeOwnName(actor, command.name);
   if (command.type === 'contact.create') return createContact(token, actor, command.name, command.password);
   if (command.type === 'orders') return saveOrders(token, actor, command.rows);

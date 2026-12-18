@@ -403,3 +403,13 @@ button.danger{background:#fff;border:1px solid #dc2626;color:#b91c1c;font-weight
 button.danger[data-armed="1"]{background:#dc2626;color:#fff}
 /* 12/18 정환: 상차 라벨(하차 당착·낼착과 같은 모양) */
 .pick-now{background:#15803d;color:#fff}.pick-time{background:#0f766e;color:#fff;font-variant-numeric:tabular-nums}
+/* 12/18 정환: 오더 취소요청(B안) · 취소 건은 흐리게, 청구·지급은 그대로 */
+.badge.b2{background:#f1f5f9;color:#475569;border-color:#cbd5e1}
+.cancel-tag{display:inline-flex;align-items:center;margin-left:4px;padding:1px 6px;border-radius:5px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;line-height:1.5}
+.cancel-tools{display:inline-flex;gap:4px;margin:2px 0 0 4px;vertical-align:middle}
+.cancel-btn{height:22px;padding:0 6px;font-size:12px;border:1px solid #cbd5e1;background:#fff;color:#475569;border-radius:5px;cursor:pointer;white-space:nowrap}
+.cancel-btn:hover{background:#fef2f2;border-color:#fca5a5;color:#b91c1c}.cancel-btn.strong{background:#dc2626;border-color:#dc2626;color:#fff}.cancel-btn[data-armed="1"]{background:#b91c1c;border-color:#b91c1c;color:#fff}
+.cancel-wait{display:block;margin-top:3px;font-size:12px;color:#b91c1c}
+.offline-grid tr.row-cancel-req td{background:#fff1f2}.offline-grid tr.row-cancel-req td:first-child{box-shadow:inset 4px 0 0 #dc2626}.ag-row.row-cancel-req{background:#fff1f2;box-shadow:inset 4px 0 0 #dc2626}
+.offline-grid tr.row-canceled td{color:#64748b;background:#f8fafc}.ag-row.row-canceled{background:#f8fafc;color:#64748b}
+.row-canceled .stop-location,.row-canceled .stop-address{text-decoration:line-through;text-decoration-color:#94a3b8}

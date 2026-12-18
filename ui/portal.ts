@@ -86,7 +86,8 @@ export function mountPortal(root:HTMLElement,grid:GridMount,watch?:(cb:()=>void)
  // 바뀐 오더는 수정. 행을 열거나 '모두 확인'을 누르면 사라진다. 내가 저장한 변경은 뱃지를 만들지 않는다. 처음 쓰는 PC는 지금 있는 오더를 모두 본 것으로 시작.
  const seenFields=['pickupAt','pickupMode','origin','originName','destination','destinationName','destinationNote','arrivalMode','arrivalDate','arrivalTime','tonnage','cargo','palletCount','notes','urgent'] as const;
  let seen:Record<string,string>|null=null,seenOwner='';
- const fingerprint=(o:Order)=>JSON.stringify(seenFields.map(k=>o[k as keyof Order]??''));
+ // 12/18: 취소요청·취소는 기존 지문 뒤에 붙여(평소 지문은 그대로) 바뀌면 '수정' 뱃지가 뜬다.
+ const fingerprint=(o:Order)=>JSON.stringify([...seenFields.map(k=>o[k as keyof Order]??''),...(o.cancelRequested?['취소요청']:[]),...(o.status==='취소'?['취소']:[])]);
  function seenMap(){if(!state||!admin())return null;const key='dw-seen-'+state.actor.id;if(seen&&seenOwner===key)return seen;seenOwner=key;
    try{seen=JSON.parse(localStorage.getItem(key)||'null');}catch{seen=null}
    if(!seen||typeof seen!=='object'){seen=Object.fromEntries(state.orders.map(o=>[o.id,fingerprint(o)]));storeSeen();}
@@ -409,6 +410,10 @@ export function mountPortal(root:HTMLElement,grid:GridMount,watch?:(cb:()=>void)
   if(d.addContact){show({mode:'account',companyId:d.addContact});return}
   if(d.companiesFor){const a=state?.accounts.find(x=>x.id===d.companiesFor);if(a)show({mode:'companies',account:a});return}
   if(d.focus){focus=focus===d.focus?'':d.focus as Focus;tab='전체';draftOpen=false;editingRow=undefined;render();return}
+  if(d.act==='cancelOrder'){const row=state?.orders.find(o=>o.id===d.id),act=d.cancel as 'request'|'confirm'|'reject';if(!row)return;
+   // 취소 요청·확정은 한 번 더 눌러야 보낸다(실수 방지). 반려는 바로.
+   if(act!=='reject'&&t.dataset.armed!=='1'){t.dataset.armed='1';t.textContent=act==='request'?'한 번 더 누르면 요청':'한 번 더';setTimeout(()=>{if(t.isConnected&&t.dataset.armed==='1'){t.dataset.armed='';t.textContent=act==='request'?'취소 요청':'확정';}},4000);return;}
+   await save({type:'order.cancel',id:row.id,version:row.version,act},act==='request'?'취소를 요청했습니다. 배차팀이 확인하면 취소로 바뀝니다.':act==='confirm'?'오더를 취소했습니다. 청구·지급 금액은 그대로 남아 있습니다.':'취소 요청을 반려했습니다.');return;}
   switch(d.act){case 'sms':{const row=state?.orders.find(o=>o.id===d.id);if(row&&admin())show({mode:'sms',row});break;}case 'originAdd':case 'originRemove':await editOrigins(t,d.act==='originAdd');break;case 'destAdd':case 'destRemove':await editDestinations(t,d.act==='destAdd');break;case 'originUpdate':await updateSaved(t,'origin');break;case 'destUpdate':await updateSaved(t,'destination');break;case 'stopClear':clearStop(t);break;case 'addRow':openInline();break;case 'cancelRow':draftOpen=false;editingRow=undefined;one('#quickSlot').replaceChildren();break;case 'today':boardDay=kstToday();query='';draftOpen=false;editingRow=undefined;render();break;case 'retry':await start();break;case 'eye':{const i=one<HTMLInputElement>('[name=password]');i.type=i.type==='password'?'text':'password';break}
    case 'quoteUpload':{const c=config();await loadScript('/vendor/jszip.min.js');await loadScript('/workbook.js');const next=await selectQuote(c);if(next){const known=new Set(next.origins.map(o=>o.replace(/\s/g,'').toLowerCase()));const added=[...new Set(next.rates.map(r=>r.origin.trim()).filter(o=>o&&!known.has(o.replace(/\s/g,'').toLowerCase())))];await save({type:'settings.save',settings:{...next,origins:[...next.origins,...added].slice(0,100)}},'업체 견적표를 저장했습니다.'+(added.length?' 상차지 '+added.length+'곳을 드롭다운에 추가했습니다.':''));}break;}case 'bandAdd':addRow(root);break;case 'bandColAdd':addColumn(root);break;case 'bandColRemove':removeColumn(root,t);break;case 'bandRemove':removeRow(root,t);break;case 'bandSave':{const c=config();let bands;try{bands=readBands(root)}catch(e){message((e as Error).message,true);break;}await save({type:'settings.save',settings:{...c,distanceRates:bands}},'거리 구간별 단가를 저장했습니다.');break;}case 'priceCheck':runCheck(root,config());break;
    case 'quoteApply':{const c=config();await save({type:'rates.apply',companyId:c.companyId,version:c.version},'배차전 요청의 자동 청구금액을 다시 계산했습니다.');break;}

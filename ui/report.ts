@@ -39,7 +39,7 @@ export function createReport(host: ReportHost) {
 
   function scoped() { return host.orders(); }
   function rows() {
-    return scoped().filter(o => { const d = o.pickupAt.slice(0, 10); return d >= from && d <= to && (!company || o.companyId === company) && (withPending || o.status === '배차완료'); })
+    return scoped().filter(o => { const d = o.pickupAt.slice(0, 10); return d >= from && d <= to && (!company || o.companyId === company) && (withPending || o.status === '배차완료' || (o.status === '취소' && ((o.bill || 0) > 0 || (o.pay || 0) > 0))); })
       .sort((a, b) => a.pickupAt.localeCompare(b.pickupAt) || a.companyId.localeCompare(b.companyId));
   }
   function codeCell(name: string, index = codeIndex(codes())) {
@@ -68,7 +68,7 @@ export function createReport(host: ReportHost) {
     const head = ['<input type="checkbox" data-rep-all aria-label="모두 선택"' + (list.length && selected.size === list.length ? ' checked' : '') + '>', '상차일', '매출처', '상차 → 하차', '차량 · 기사', '청구', '지급', '매입처', '매입코드', '오더NO', '비고'];
     const tr = list.map(o => '<tr class="' + (selected.has(o.id) ? 'picked' : '') + (o.status !== '배차완료' ? ' pending' : '') + '">' +
       '<td><input type="checkbox" data-rep-pick="' + esc(o.id) + '" aria-label="선택"' + (selected.has(o.id) ? ' checked' : '') + '></td>' +
-      '<td class="nowrap">' + esc(o.pickupAt.slice(5, 10).replace('-', '/') + ' ' + o.pickupAt.slice(11, 16)) + (o.status !== '배차완료' ? ' <small class="role-tag">배차전</small>' : '') + '</td>' +
+      '<td class="nowrap">' + esc(o.pickupAt.slice(5, 10).replace('-', '/') + ' ' + o.pickupAt.slice(11, 16)) + (o.status !== '배차완료' ? ' <small class="role-tag">' + esc(o.status) + '</small>' : '') + '</td>' +
       '<td><b>' + esc(o.companyId) + '</b><br>' + codeCell(o.companyId, index) + '</td>' +
       '<td class="rep-route">' + esc((o.originName || o.origin.split('\n')[0]).trim()) + ' → ' + esc((o.destinationName || o.destination.split('\n')[0]).trim()) + '<br><small class="muted">' + esc(o.tonnage === '차종 확인' ? '파레트 ' + (o.palletCount || 0) + '개' : o.tonnage) + (o.cargo ? ' · ' + esc(o.cargo) : '') + '</small></td>' +
       '<td>' + (o.vehicle ? esc(o.vehicle) + '<br><small class="muted">' + esc(o.driver) + '</small>' : '<span class="muted">—</span>') + '</td>' +

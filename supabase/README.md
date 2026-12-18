@@ -79,3 +79,6 @@ migrations/202612010016_order_lock_editor.sql을 015 다음에 적용합니다(2
 
 ### 017 담당자 이름 수정 (2026-12-18)
 - `202612010017_account_name.sql`: 계정 명령 트리거에 `name`을 더한다. 모든 계정은 본인 이름을, 관리자는 계정 관리에서 고객사(총관리자는 배차관리자도) 이름을 고친다. 검증: `supabase/tests/account_name.sql`.
+
+### 018 오더 취소요청 (2026-12-18)
+- `202612010018_order_cancel.sql`: 배차상태 '취소', `cancelRequested`, `public.dispatch_order_cancel(target, expected, act)`. 고객사는 요청만(request), 배차관리자는 확정(confirm)·반려(reject). 취소 건 청구·지급은 남는다(회차비). 알림에 '취소요청'·'오더취소'. 검증: `supabase/tests/order_cancel.sql`.

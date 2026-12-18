@@ -150,8 +150,8 @@ function validateOrder(o:Order){
   if(typeof o.destinationNote!=='string'||o.destinationNote.length>500)fail(400,'하차 특이사항은 500자까지 입력할 수 있습니다.');
   if(typeof o.originName!=='string'||o.originName.length>100)fail(400,'상차 업체명은 100자까지 입력할 수 있습니다.');
   if(typeof o.destinationName!=='string'||o.destinationName.length>100)fail(400,'하차 업체명은 100자까지 입력할 수 있습니다.');
-  if(!['배차전','배차완료'].includes(o.status))fail(400,'배차 상태를 확인하세요.');
-  if(o.status!=='배차전'&&(!o.vehicle.trim()||!o.driver.trim()||!o.phone.trim()))fail(400,'배차 완료에 필요한 차량번호, 기사명, 연락처를 입력하세요.');
+  if(!['배차전','배차완료','취소'].includes(o.status))fail(400,'배차 상태를 확인하세요.');
+  if(o.status==='배차완료'&&(!o.vehicle.trim()||!o.driver.trim()||!o.phone.trim()))fail(400,'배차 완료에 필요한 차량번호, 기사명, 연락처를 입력하세요.');
 }
 function shortText(v:unknown,length=100){return typeof v==='string'&&v.trim().length>0&&v.length<=length;}
 export function demoMutate(token:string,cmd:Command):{loginId?:string}{
@@ -192,6 +192,7 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
         }
         if(o.billSource&&!['quote','manual','unmatched'].includes(o.billSource))fail(400,'청구 운임 적용 방식을 확인하세요.');
         if(clientFields.slice(0,6).some(k=>typeof o[k as keyof Order]!=='string'))fail(400,'필수 입력 항목을 확인하세요.');
+        if(o.status==='취소')o.cancelRequested=false;
         if(!previous)o.createdRole=a.role;o.updatedBy=a.name;o.updatedRole=a.role;
         validateOrder(o); saveOrder(o);
         log(a,o.id,previous?'수정':'접수',Object.entries({...r.changes,bill:o.bill,billSource:o.billSource,status:o.status}).filter(([k,v])=>v!==previous?.[k as keyof Order]).map(([k,v])=>fieldNames[k]+' '+(previous?String(previous[k as keyof Order]??'')+' → ':'')+String(v)).join(' · '),Object.keys(r.changes).filter(k=>(r.changes as Record<string,unknown>)[k]!==previous?.[k as keyof Order]));
@@ -217,7 +218,7 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
       conn.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(company) DO UPDATE SET data=excluded.data').run(saved.companyId,JSON.stringify(saved));
       log(a,'','하차지 목록',saved.companyId+' · '+destinations.length+'개');
     }else{
-      if(!admin&&cmd.type!=='password.change'&&cmd.type!=='contact.create'&&cmd.type!=='name.change')fail(403,'관리자 권한이 필요합니다.');
+      if(!admin&&cmd.type!=='password.change'&&cmd.type!=='contact.create'&&cmd.type!=='name.change'&&cmd.type!=='order.cancel')fail(403,'관리자 권한이 필요합니다.');
       if(cmd.type==='settings.save'){
         validateSettings(cmd.settings);const incoming=cmd.settings,current=settingsFor(incoming.companyId);
         if((current?.version||0)!==incoming.version)fail(409,'업체 설정이 변경됐습니다. 화면을 닫고 다시 확인하세요.');
@@ -305,6 +306,20 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
         const row=conn.prepare('SELECT secret FROM accounts WHERE id=?').get(a.id);if(!row||typeof cmd.current!=='string'||!matches(cmd.current,String(row.secret)))fail(400,'현재 비밀번호가 맞지 않습니다.');
         conn.prepare('UPDATE accounts SET secret=? WHERE id=?').run(encode(cmd.password),a.id);
         log(a,'','비밀번호 변경',a.loginId+' · 본인');
+      }else if(cmd.type==='order.cancel'){
+        // 12/18 정환(B안): 고객사는 취소 '요청'만, 배차관리자가 확정·반려. 취소 건도 청구·지급은 남긴다(회차비).
+        if(!['request','confirm','reject'].includes(cmd.act))fail(400,'취소 요청 종류를 확인하세요.');
+        if((cmd.act==='request')!==!admin)fail(403,cmd.act==='request'?'취소 요청은 고객사 계정에서 합니다.':'취소 확정·반려는 배차관리자가 합니다.');
+        const row=conn.prepare('SELECT data FROM orders WHERE id=?').get(String(cmd.id));const o:Order|undefined=row?JSON.parse(String(row.data)):undefined;
+        if(!o||(!admin&&o.companyId!==a.companyId))fail(404,'접수 내역을 찾을 수 없습니다.');
+        if(o.version!==cmd.version)fail(409,'다른 사용자가 먼저 수정했습니다. 최신 내용을 확인한 뒤 다시 입력하세요.');
+        if(o.status==='취소')fail(400,'이미 취소된 오더입니다.');
+        let field='cancelRequested',detail='';
+        if(cmd.act==='request'){if(o.cancelRequested)fail(400,'이미 취소를 요청했습니다.');o.cancelRequested=true;detail='취소 요청';}
+        else if(cmd.act==='reject'){if(!o.cancelRequested)fail(400,'취소 요청이 없는 오더입니다.');o.cancelRequested=false;detail='취소 요청 반려';}
+        else{detail=fieldNames.status+' '+o.status+' → 취소';o.status='취소';o.cancelRequested=false;field='status';}
+        o.version++;o.updatedAt=now();o.updatedBy=a.name;o.updatedRole=a.role;saveOrder(o);
+        log(a,o.id,'수정',detail,[field]);
       }else if(cmd.type==='name.change'){
         // 12/18 정환: 모든 계정이 본인 이름(담당자 이름)을 고친다.
         if(!contactName(cmd.name))fail(400,'이름은 1~100자로 입력하세요.');

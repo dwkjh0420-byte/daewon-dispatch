@@ -25,7 +25,7 @@ const paths:Record<string,string>={
 };
 export const icon=(n:string)=>'<svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(paths[n]||'')+'</svg>';
 export const brand=()=>'<div class="brand"><svg viewBox="0 0 100 100" role="img" aria-label="대원물류 로고"><path fill="#0098cf" d="M8 29Q8 23 14 20L43 7Q50 4 50 12V43Q50 49 44 52L15 66Q8 70 8 62Z"/><path fill="#1c3d78" d="M55 12Q55 5 62 8L88 21Q94 24 94 31V62Q94 70 87 67L61 54Q55 51 55 44Z"/><path fill="#51ad2c" d="M14 72 46 57Q52 54 58 57L88 72Q95 76 87 80L58 92Q52 95 46 92L14 79Q7 76 14 72Z"/></svg><div>대원물류<small>DAEWON LOGISTICS</small></div></div>';
-export const statuses=['배차전','배차완료'] as const;
+export const statuses=['배차전','배차완료','취소'] as const;
 export const badge=(s:string)=>'<span class="badge b'+(statuses as readonly string[]).indexOf(s)+'"><i></i>'+esc(s)+'</span>';
 export const money=(n:number)=>new Intl.NumberFormat('ko-KR').format(n);
 export const kstToday=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);

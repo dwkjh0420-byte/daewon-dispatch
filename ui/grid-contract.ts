@@ -31,6 +31,7 @@ export const SOON_MINUTES=120;
 /** 배차전: 상차시간 지남(overdue) / 2시간 이내(soon). 배차완료: 상차시간 지남(past). */
 export function timing(row:Pick<Order,'pickupAt'|'status'>,now=Date.now()):'overdue'|'soon'|'past'|''{
  const m=minutesToPickup(row,now);if(!Number.isFinite(m))return '';
+ if(row.status==='취소')return '';
  if(row.status==='배차전')return m<0?'overdue':m<=SOON_MINUTES?'soon':'';
  return m<0?'past':'';
 }
@@ -40,13 +41,21 @@ export function lateLevel(row:Pick<Order,'pickupAt'|'status'|'arrivalMode'>,now=
  if(row.status!=='배차전'||(row.arrivalMode||'instant')!=='instant')return '';const m=minutesToPickup(row,now);if(!Number.isFinite(m))return '';
  return m<=-180?'red':m<=-60?'orange':'';
 }
+/** 12/18 정환(B안): 고객사는 '취소 요청'만, 배차관리자가 '취소 확정'·'반려'. 취소 건도 청구·지급은 남는다(회차비). */
+function cancelTools(row:Order,admin:boolean){
+ const id=esc(row.id),btn=(act:string,label:string,cls='')=>'<button type="button" class="cancel-btn'+cls+'" data-act="cancelOrder" data-cancel="'+act+'" data-id="'+id+'">'+label+'</button>';
+ if(row.status==='취소')return '';
+ if(row.cancelRequested)return '<span class="cancel-tag">취소요청</span>'+(admin?'<span class="cancel-tools">'+btn('confirm','확정',' strong')+btn('reject','반려')+'</span>':'<small class="cancel-wait">배차팀 확인 중</small>');
+ return admin?'':'<span class="cancel-tools">'+btn('request','취소 요청')+'</span>';
+}
 export function rowClass(row:Order,admin:boolean){
  const t=admin?timing(row):'',level=admin?lateLevel(row):'';
- return [row.urgent?(row.status==='배차전'?'row-urgent':'row-urgent-done'):'',level==='red'?'row-overdue':level==='orange'?'row-late':'',t==='past'?'row-past':''].filter(Boolean).join(' ');
+ if(row.status==='취소')return 'row-canceled';
+ return [row.cancelRequested?'row-cancel-req':'',row.urgent?(row.status==='배차전'?'row-urgent':'row-urgent-done'):'',level==='red'?'row-overdue':level==='orange'?'row-late':'',t==='past'?'row-past':''].filter(Boolean).join(' ');
 }
 /** 배차관리자 화면 정렬: 지난 배차전 → 긴급 배차전 → 2시간 내 배차전 → 나머지 배차전(시간순) → 배차완료(최근순). */
 export function byPriority(a:Order,b:Order){
- const rank=(o:Order)=>{const t=timing(o);return o.status!=='배차전'?4:t==='overdue'?0:o.urgent?1:t==='soon'?2:3;};
+ const rank=(o:Order)=>{const t=timing(o);return o.status==='취소'?5:o.cancelRequested?-1:o.status!=='배차전'?4:t==='overdue'?0:o.urgent?1:t==='soon'?2:3;};
  const ra=rank(a),rb=rank(b);if(ra!==rb)return ra-rb;
  return ra===4?b.pickupAt.localeCompare(a.pickupAt):a.pickupAt.localeCompare(b.pickupAt);
 }
@@ -78,7 +87,7 @@ export function gridMarkup(row:Order,key:GridColumn['key'],admin:boolean,owners?
   return head+(time||dist?'<div class="stop-time">'+time+dist+'</div>':'')+(row.destinationNote?'<div class="row-note stop-note">'+esc(row.destinationNote)+'</div>':'');
  }
  if(key==='bill'&&!admin)return row.bill?'<b class="bill-amount">'+gridValue(row,'bill')+'<small>원</small></b>':'<span class="muted">금액 확인 중</span>';
- if(key==='status')return badge(row.status)+(row.urgent?'<span class="urgent-tag">긴급</span>':'')+(row.createdAt?'<small class="created-at" title="오더 등록 시각"><span>등록</span> <span>'+esc(createdLabel(row.createdAt))+'</span></small>':'')+(admin&&row.updatedBy?'<small class="updated-by" title="마지막으로 고친 사람·시각"><span>수정</span> <span>'+esc(row.updatedBy)+(row.updatedAt?' '+esc(createdLabel(row.updatedAt)):'')+'</span></small>':'');
+ if(key==='status')return badge(row.status)+(row.urgent?'<span class="urgent-tag">긴급</span>':'')+cancelTools(row,admin)+(row.createdAt?'<small class="created-at" title="오더 등록 시각"><span>등록</span> <span>'+esc(createdLabel(row.createdAt))+'</span></small>':'')+(admin&&row.updatedBy?'<small class="updated-by" title="마지막으로 고친 사람·시각"><span>수정</span> <span>'+esc(row.updatedBy)+(row.updatedAt?' '+esc(createdLabel(row.updatedAt)):'')+'</span></small>':'');
  if(key==='companyId'){const who=owners?.(row.companyId);return esc(row.companyId)+(who?'<small class="owner-line">'+esc(who)+'</small>':'');}
  if(key==='load')return '<b>'+esc(row.palletCount?row.tonnage==='차종 확인'?'파레트 '+row.palletCount+'개':row.tonnage+' · '+row.palletCount+'파레트':row.tonnage)+(row.cargo?.trim()?' · '+esc(row.cargo):'')+'</b>'+(row.tonnage==='차종 확인'?'<br><span class="load-pending">차종 확인</span>':'')+(row.notes?'<br><span class="row-note">'+esc(row.notes)+'</span>':'');
  if(key==='driverInfo')return (admin?'<div class="driver-tools"><input class="driver-paste" data-driver-order="'+esc(row.id)+'" aria-label="기사정보 붙여넣기" placeholder="기사정보 붙여넣기" autocomplete="off"><button type="button" class="sms-btn" data-act="sms" data-id="'+esc(row.id)+'" title="기사에게 보낼 문자 만들기">문자</button></div>':'')+(row.vehicle?'<span class="driver-vehicle">'+esc(row.vehicle)+'</span><span class="driver-person">'+esc(row.driver)+' <span>'+esc(row.phone)+'</span></span>':'<span class="muted">기사 배정 대기</span>');
