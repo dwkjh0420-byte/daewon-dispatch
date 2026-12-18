@@ -44,9 +44,10 @@ export function lateLevel(row:Pick<Order,'pickupAt'|'status'|'arrivalMode'>,now=
 /** 12/18 정환(B안): 고객사는 '취소 요청'만, 배차관리자가 '취소 확정'·'반려'. 취소 건도 청구·지급은 남는다(회차비). */
 function cancelTools(row:Order,admin:boolean){
  const id=esc(row.id),btn=(act:string,label:string,cls='')=>'<button type="button" class="cancel-btn'+cls+'" data-act="cancelOrder" data-cancel="'+act+'" data-id="'+id+'">'+label+'</button>';
- if(row.status==='취소')return '';
- if(row.cancelRequested)return '<span class="cancel-tag">취소요청</span>'+(admin?'<span class="cancel-tools">'+btn('confirm','확정',' strong')+btn('reject','반려')+'</span>':'<small class="cancel-wait">배차팀 확인 중</small>');
- return admin?'':'<span class="cancel-tools">'+btn('request','취소 요청')+'</span>';
+ const del=(row as Order&{deletable?:boolean}).deletable?'<button type="button" class="cancel-btn delete-btn" data-act="deleteOrder" data-id="'+id+'" title="총관리자: 오더 삭제(되돌릴 수 없음)">삭제</button>':'';
+ if(row.status==='취소')return '<span class="cancel-tools"><button type="button" class="cancel-btn reorder-btn" data-act="reorder" data-id="'+id+'" title="같은 내용으로 새 오더 요청">재요청</button>'+del+'</span>';
+ if(row.cancelRequested)return '<span class="cancel-tag">취소요청</span>'+(admin?'<span class="cancel-tools">'+btn('confirm','확정',' strong')+btn('reject','반려')+del+'</span>':'<small class="cancel-wait">배차팀 확인 중</small>');
+ return admin?(del?'<span class="cancel-tools">'+del+'</span>':''):'<span class="cancel-tools">'+btn('request','취소 요청')+'</span>';
 }
 export function rowClass(row:Order,admin:boolean){
  const t=admin?timing(row):'',level=admin?lateLevel(row):'';

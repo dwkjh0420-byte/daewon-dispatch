@@ -212,6 +212,12 @@ export async function productionMutate(token: string, command: Command): Promise
     if (error) adminAuthError(error);
     return;
   }
+  if (command.type === 'order.delete') {
+    if (!uuidPattern.test(command.id)) fail(400, '오더를 확인하세요.');
+    if (!actor.master) fail(403, '오더 삭제는 총관리자만 할 수 있습니다.');
+    await rpc(token, 'dispatch_order_delete', { target: command.id });
+    return;
+  }
   if (command.type === 'account.delete') {
     // 12/18: 총관리자만. DB 함수가 권한 확인·프로필 삭제·이력을 남기고, 이어서 로그인 계정을 지운다.
     if (!uuidPattern.test(command.id)) fail(400, '계정을 확인하세요.');

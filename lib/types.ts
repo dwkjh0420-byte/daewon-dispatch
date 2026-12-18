@@ -61,6 +61,7 @@ export type Command = { type: 'orders'; rows: RowChange[] }
   | { type: 'account.create'; loginId: string; password: string; name: string; companyId: string; role?: 'customer' | 'admin' }
   | { type: 'account.update'; id: string; active?: boolean; password?: string; name?: string }
   | { type: 'name.change'; name: string }
+  | { type: 'order.delete'; id: string }
   | { type: 'order.cancel'; id: string; version: number; act: 'request' | 'confirm' | 'reject' }
   // 12/18: 본인 비밀번호 변경(모든 계정), 고객사 담당자 추가(아이디 자동)
   | { type: 'password.change'; current: string; password: string }

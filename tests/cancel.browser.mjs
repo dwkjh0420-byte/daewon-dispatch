@@ -45,5 +45,29 @@ try{
   assert.equal(await row(p,'취소검증A').getAttribute('class').then(c=>/row-canceled/.test(c||'')),true);
   assert.deepEqual(errors,[]);await ctx.close();
  }
+ { // 고객사: 취소된 A를 재요청 → 같은 내용 새 오더 + 수정 칸
+  const ctx=await ctxFor();const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  await p.goto('http://localhost:4177/');await p.locator('[data-demo=hanbit]').click();await p.locator('#grid').waitFor();
+  const before=demoRead(cust).orders.filter(o=>o.originName==='취소검증A').length;
+  if(shots)await p.screenshot({path:shots+'/재요청-전.png'});
+  await row(p,'취소검증A').locator('[data-act=reorder]').click();await p.getByText('같은 내용으로 다시 요청했습니다').waitFor();
+  await p.locator('#quickOrder').waitFor();
+  const list=demoRead(cust).orders.filter(o=>o.originName==='취소검증A');assert.equal(list.length,before+1);
+  const fresh=list.find(o=>o.status==='배차전');assert.ok(fresh);assert.equal(fresh.destination,'인천 서구');assert.equal(fresh.pickupAt,day+'T23:30');
+  if(shots)await p.screenshot({path:shots+'/재요청-후.png'});
+  assert.deepEqual(errors,[]);await ctx.close();
+ }
+ { // 총관리자: 삭제(두 번), 배차관리자에게는 삭제 버튼 없음
+  const ctx=await ctxFor();const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  await p.goto('http://localhost:4177/');await p.locator('[data-demo=admin]').click();await p.locator('#grid').waitFor();
+  const del=row(p,'취소검증B').locator('[data-act=deleteOrder]');await del.click();assert.match(await del.innerText(),/한 번 더/);
+  if(shots)await p.screenshot({path:shots+'/오더삭제-총관리자.png'});
+  await del.click();await p.getByText('오더를 삭제했습니다').waitFor();
+  assert.equal(demoRead(staffTok).orders.some(o=>o.id===b),false);
+  assert.ok(demoRead(demoLogin('admin',pw).accessToken).audit.some(x=>x.action==='오더 삭제'&&x.detail.includes('취소검증B')));
+  assert.deepEqual(errors,[]);await ctx.close();
+  const c2=await ctxFor();const q=await c2.newPage();await q.goto('http://localhost:4177/');await q.locator('[data-demo=dispatch1]').click();await q.locator('#grid').waitFor();
+  assert.equal(await q.locator('[data-act=deleteOrder]').count(),0);await c2.close();
+ }
  console.log('cancel browser ok');
 }finally{await browser.close();}

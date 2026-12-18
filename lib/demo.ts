@@ -306,6 +306,12 @@ export function demoMutate(token:string,cmd:Command):{loginId?:string}{
         const row=conn.prepare('SELECT secret FROM accounts WHERE id=?').get(a.id);if(!row||typeof cmd.current!=='string'||!matches(cmd.current,String(row.secret)))fail(400,'현재 비밀번호가 맞지 않습니다.');
         conn.prepare('UPDATE accounts SET secret=? WHERE id=?').run(encode(cmd.password),a.id);
         log(a,'','비밀번호 변경',a.loginId+' · 본인');
+      }else if(cmd.type==='order.delete'){
+        // 12/18 정환: 총관리자만 오더를 지운다(테스트 오더 정리 등). 되돌릴 수 없다.
+        if(!a.master)fail(403,'오더 삭제는 총관리자만 할 수 있습니다.');
+        const row=conn.prepare('SELECT data FROM orders WHERE id=?').get(String(cmd.id));if(!row)fail(404,'접수 내역을 찾을 수 없습니다.');
+        const o:Order=JSON.parse(String(row.data));conn.prepare('DELETE FROM orders WHERE id=?').run(o.id);
+        log(a,o.id,'오더 삭제',o.companyId+' · '+o.pickupAt.replace('T',' ')+' · '+(o.originName||o.origin.split('\n')[0])+' → '+(o.destinationName||o.destination.split('\n')[0]));
       }else if(cmd.type==='order.cancel'){
         // 12/18 정환(B안): 고객사는 취소 '요청'만, 배차관리자가 확정·반려. 취소 건도 청구·지급은 남긴다(회차비).
         if(!['request','confirm','reject'].includes(cmd.act))fail(400,'취소 요청 종류를 확인하세요.');

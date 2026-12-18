@@ -82,3 +82,6 @@ migrations/202612010016_order_lock_editor.sql을 015 다음에 적용합니다(2
 
 ### 018 오더 취소요청 (2026-12-18)
 - `202612010018_order_cancel.sql`: 배차상태 '취소', `cancelRequested`, `public.dispatch_order_cancel(target, expected, act)`. 고객사는 요청만(request), 배차관리자는 확정(confirm)·반려(reject). 취소 건 청구·지급은 남는다(회차비). 알림에 '취소요청'·'오더취소'. 검증: `supabase/tests/order_cancel.sql`.
+
+### 019 총관리자 오더 삭제 (2026-12-18)
+- `202612010019_order_delete.sql`: `public.dispatch_order_delete(target)` 총관리자만. 청구·지급·매입처까지 지우고 변경이력에 '오더 삭제'. 검증: `supabase/tests/order_delete.sql`. 화면: 총관리자 배차상태 칸 '삭제'(두 번 클릭). 취소 건 '재요청'은 같은 내용으로 새 오더를 만든다(서버 변경 없음).
