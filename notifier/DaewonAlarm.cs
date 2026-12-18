@@ -80,6 +80,8 @@ namespace Daewon.Alarm
                 if (!File.Exists(FilePath)) return s;
                 var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(FilePath, Encoding.UTF8));
                 s.Url = Str(d, "url", s.Url);
+                // 12/18 가출시: 예전 기본값(데모 127.0.0.1:4188)으로 저장돼 있으면 운영 주소로 바꾼다. 데모는 localhost:4188로 직접 넣으면 된다.
+                if ((s.Url ?? "").Trim().TrimEnd('/') == "http://127.0.0.1:4188") s.Url = "https://daewon-dispatch.vercel.app";
                 s.Sound = Bool(d, "sound", true);
                 s.Repeat = Bool(d, "repeat", true);
                 s.OthersToo = Bool(d, "othersToo", false);
@@ -824,7 +826,7 @@ namespace Daewon.Alarm
             int w = Art.S(420);
             var box = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(Art.S(16)) };
             box.Controls.Add(Line(first ? "배차운영센터 서버 주소를 확인하세요. 로그인은 다음 화면에서 합니다." : "서버 주소를 바꾸면 그 서버로 다시 연결합니다.", w));
-            box.Controls.Add(Line("서버 주소 (운영 https://daewon-dispatch.vercel.app · 데모 http://127.0.0.1:4188)", w));
+            box.Controls.Add(Line("서버 주소 (운영 https://daewon-dispatch.vercel.app · 데모 http://localhost:4188)", w));
             url.Width = w; url.Text = s.Url; url.Margin = new Padding(0, Art.S(2), 0, 0);
             box.Controls.Add(url);
             auto.Text = "Windows 시작 시 자동 실행(알림을 놓치지 않게 켜 두기를 권합니다)"; auto.AutoSize = true; auto.Checked = first || Settings.AutoStart;
