@@ -383,3 +383,6 @@ input,select,textarea{color:#0f172a}
 .arr-tag{display:inline-flex;align-items:center;justify-content:center;min-width:42px;height:24px;padding:0 7px;border-radius:5px;font-size:14px;font-weight:700;line-height:1;flex:0 0 auto}
 .arr-instant{background:#1e3a8a;color:#fff}.arr-next{background:#7c3aed;color:#fff}.arr-same,.arr-date{background:#e2e8f0;color:#1e293b}
 .arr-time{font-size:13px;font-weight:600;color:#334155}
+/* 12/18 정환: 상·하차 업체 목록은 업체명만 간단히(주소·특이사항은 고르면 아래 칸에 채워짐, 검색은 주소로도 됨) */
+.origin-menu .choice-address,.origin-menu .choice-note{display:none}
+.origin-menu .origin-item button[role=option]{padding-top:7px;padding-bottom:7px}
