@@ -271,7 +271,8 @@ export function mountPortal(root:HTMLElement,grid:GridMount,watch?:(cb:()=>void)
      const list=savedDestinations(c.companyId).map(d=>({name:d.name||'',destination:d.destination,note:d.note||''}));
      const i=list.findIndex(d=>key(d)===from);if(i<0){message('고른 하차지가 목록에 없습니다. +로 새로 추가하세요.',true);return;}
      if(to!==from&&list.some(d=>key(d)===to)){message('같은 업체명·주소의 하차지가 이미 있습니다.',true);return;}
-     if(to===from&&list[i].note===note){message('바뀐 내용이 없습니다.');return;}
+     // 12/19 정환: 띄어쓰기·줄바꿈(연락처 줄)만 고쳐도 저장되게 글자 그대로 비교한다(예전엔 공백을 뺀 키로 비교해 '바뀐 내용 없음'으로 막혔다).
+     if(list[i].name===name&&list[i].destination===address&&list[i].note===note){message('바뀐 내용이 없습니다.');return;}
      list[i]={name,destination:address,note};body={type:'destinations.save',companyId:c.companyId,version:c.version,destinations:list};
    }else{
      const i=c.origins.findIndex(v=>routeKey(v)===routeKey(pickAddress));if(i<0){message('고른 상차지가 목록에 없습니다. +로 새로 추가하세요.',true);return;}
