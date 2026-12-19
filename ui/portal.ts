@@ -445,7 +445,7 @@ export function mountPortal(root:HTMLElement,grid:GridMount,watch?:(cb:()=>void)
    case 'thisMonth':boardMonth=kstToday().slice(0,7);query='';render();break;
    case 'monthExport':{const rows=visible();if(!rows.length){message('내려받을 운송내역이 없습니다.');break;}await loadScript('/vendor/jszip.min.js');await loadScript('/workbook.js');await exportOrders(rows,'customer',boardMonth.replace('-','-')+'월');message(monthLabel(boardMonth)+' 운송내역 '+rows.length+'건을 엑셀로 내려받았습니다.');break;}
    // 12/18 정환: '배차일보'는 파일을 고르지 않고 내장 차도리 양식으로 바로(N일 후 팝업) 만든다. 지금 보이는 배차완료 건만.
-   case 'ledger':{if(!admin())break;const list=visible().filter(o=>o.status==='배차완료');if(!list.length){message('지금 목록에 배차완료된 오더가 없습니다.',true);break;}report.openFor(list,'배차 현황에 보이는 배차완료 '+list.length+'건');break;}
+   case 'ledger':{if(!admin())break;const list=visible().filter(o=>o.status==='배차완료'||(o.status==='취소'&&((o.bill||0)>0||(o.pay||0)>0)));if(!list.length){message('지금 목록에 배차완료된 오더가 없습니다.',true);break;}const nc=list.filter(o=>o.status==='취소').length;report.openFor(list,'배차 현황에 보이는 배차완료 '+(list.length-nc)+'건'+(nc?' + 청구·지급 있는 취소 '+nc+'건':''));break;}
    case 'export':{await loadScript('/vendor/jszip.min.js');await loadScript('/workbook.js');await exportOrders(visible(),admin()?'admin':'customer');break;}
   }
  }
